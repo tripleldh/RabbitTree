@@ -1,0 +1,20 @@
+# This folder is source-only, including when used as a standalone repository.
+*
+!*/
+!*.py
+!*.cpp
+!*.h
+!*.md
+!LICENSE.txt
+!requirements.txt
+!.gitignore
+_build/
+__pycache__/
+.venv/
+library/
+data/
+results/
+output/
+*.py[cod]
+*.so
+*.o
