@@ -1,0 +1,4 @@
+# The marker manifest verifies the distributed files byte-for-byte.
+markers/bac31/** text eol=lf
+# HMMER writes a padded alphabet header in each profile.
+markers/bac31/profiles/*.hmm whitespace=-blank-at-eol

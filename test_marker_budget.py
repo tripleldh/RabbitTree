@@ -3,12 +3,29 @@ import unittest
 from marker_spr import short_spr
 from marker_crosscheck import crosscheck
 from marker_budget import specifications
+from pooled_fasta import CHECK_FAMILIES, PROPOSAL_FAMILIES, default_configuration
 from test_marker_pooled import PooledTest
 from test_marker_spr import LEAVES, EDGES, PI
 from _marker_refine import nominate_nni, nominate_spr
 
 
 class NominationTest(unittest.TestCase):
+    def test_b_uses_current_phase_ranges_and_frozen_families(self):
+        ordered = list(reversed(CHECK_FAMILIES + PROPOSAL_FAMILIES))
+        summary = dict(positions=[1, 2], retain_unmapped=False,
+                       markers=[dict(gene=gene, phase12=i+1) for i, gene in enumerate(ordered)],
+                       selected_columns=sum(range(1, len(ordered)+1)))
+        config = default_configuration(summary)
+        widths = config['marker_ranges']
+        self.assertEqual([r['gene'] for r in widths], ordered)
+        self.assertEqual([r['stop']-r['start'] for r in widths], list(range(1, 32)))
+        self.assertEqual([r['start'] for r in widths], [0]+[r['stop'] for r in widths[:-1]])
+        self.assertEqual(config['split'], dict(propose=PROPOSAL_FAMILIES, check=CHECK_FAMILIES))
+        with self.assertRaises(ValueError):
+            default_configuration(dict(summary, markers=summary['markers'][1:]))
+        with self.assertRaises(ValueError):
+            default_configuration(dict(summary, selected_columns=summary['selected_columns']-1))
+
     def test_legacy_winners_and_both_alternatives(self):
         a, b, ids = PooledTest().data()
         old = crosscheck(a, b, LEAVES, EDGES, PI, ids, 2, 2, 64)

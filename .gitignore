@@ -1,4 +1,4 @@
-# This folder is source-only, including when used as a standalone repository.
+# Source files and the runtime DNA marker resource.
 *
 !*/
 !*.py
@@ -8,6 +8,7 @@
 !LICENSE.txt
 !requirements.txt
 !.gitignore
+!.gitattributes
 _build/
 __pycache__/
 .venv/
@@ -18,3 +19,8 @@ output/
 *.py[cod]
 *.so
 *.o
+!/markers/bac31/profiles.json
+!/markers/bac31/references.json
+!/markers/bac31/reference_dna/*.fna
+!/markers/bac31/alignments/*.afa
+!/markers/bac31/profiles/*.hmm

@@ -1,0 +1,2820 @@
+{
+  "references": [
+    {
+      "accession": "GCF_000005845.2",
+      "expected_name": "Escherichia coli",
+      "organism": "Escherichia coli str. K-12 substr. MG1655 (E. coli)",
+      "metadata": {
+        "Assembly name": "ASM584v2",
+        "Organism name": "Escherichia coli str. K-12 substr. MG1655 (E. coli)",
+        "Infraspecific name": "strain=K-12 substr. MG1655",
+        "Taxid": "511145",
+        "BioSample": "SAMN02604091",
+        "BioProject": "PRJNA225",
+        "Submitter": "Univ. Wisconsin",
+        "Date": "2013-11-03",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000005845.2",
+        "RefSeq assembly accession": "GCF_000005845.2",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/005/845/GCF_000005845.2_ASM584v2/",
+      "state": "complete",
+      "cds_sha256": "8b7b48b7b905313082141db4b77807b7aafebca7a5c40bbd42832baacd1cfd9b",
+      "selected": {
+        "rpsB": {
+          "header": "lcl|NC_000913.3_cds_NP_414711.1_171 [gene=rpsB] [locus_tag=b0169] [db_xref=UniProtKB/Swiss-Prot:P0A7V0] [protein=30S ribosomal subunit protein S2] [protein_id=NP_414711.1] [location=189874..190599] [gbkey=CDS]",
+          "length": 726
+        },
+        "tsf": {
+          "header": "lcl|NC_000913.3_cds_NP_414712.1_172 [gene=tsf] [locus_tag=b0170] [db_xref=UniProtKB/Swiss-Prot:P0A6P1] [protein=protein chain elongation factor EF-Ts] [protein_id=NP_414712.1] [location=190857..191708] [gbkey=CDS]",
+          "length": 852
+        },
+        "frr": {
+          "header": "lcl|NC_000913.3_cds_NP_414714.1_174 [gene=frr] [locus_tag=b0172] [db_xref=UniProtKB/Swiss-Prot:P0A805] [protein=ribosome-recycling factor] [protein_id=NP_414714.1] [location=192872..193429] [gbkey=CDS]",
+          "length": 558
+        },
+        "rplT": {
+          "header": "lcl|NC_000913.3_cds_NP_416231.1_1710 [gene=rplT] [locus_tag=b1716] [db_xref=UniProtKB/Swiss-Prot:P0A7L3] [protein=50S ribosomal subunit protein L20] [protein_id=NP_416231.1] [location=complement(1799393..1799749)] [gbkey=CDS]",
+          "length": 357
+        },
+        "infC": {
+          "header": "lcl|NC_000913.3_cds_NP_416233.1_1712 [gene=infC] [locus_tag=b1718] [db_xref=UniProtKB/Swiss-Prot:P0A707] [protein=translation initiation factor IF-3] [protein_id=NP_416233.1] [location=complement(1800096..1800638)] [gbkey=CDS]",
+          "length": 543
+        },
+        "rplS": {
+          "header": "lcl|NC_000913.3_cds_NP_417097.1_2587 [gene=rplS] [locus_tag=b2606] [db_xref=UniProtKB/Swiss-Prot:P0A7K6] [protein=50S ribosomal subunit protein L19] [protein_id=NP_417097.1] [location=complement(2744183..2744530)] [gbkey=CDS]",
+          "length": 348
+        },
+        "smpB": {
+          "header": "lcl|NC_000913.3_cds_NP_417110.1_2600 [gene=smpB] [locus_tag=b2620] [db_xref=UniProtKB/Swiss-Prot:P0A832] [protein=SsrA-binding protein] [protein_id=NP_417110.1] [location=2754896..2755378] [gbkey=CDS]",
+          "length": 483
+        },
+        "pyrG": {
+          "header": "lcl|NC_000913.3_cds_NP_417260.1_2741 [gene=pyrG] [locus_tag=b2780] [db_xref=UniProtKB/Swiss-Prot:P0A7E5] [protein=CTP synthetase] [protein_id=NP_417260.1] [location=complement(2908029..2909666)] [gbkey=CDS]",
+          "length": 1638
+        },
+        "pgk": {
+          "header": "lcl|NC_000913.3_cds_NP_417401.1_2878 [gene=pgk] [locus_tag=b2926] [db_xref=UniProtKB/Swiss-Prot:P0A799] [protein=phosphoglycerate kinase] [protein_id=NP_417401.1] [location=complement(3071459..3072622)] [gbkey=CDS]",
+          "length": 1164
+        },
+        "dnaG": {
+          "header": "lcl|NC_000913.3_cds_NP_417538.1_3017 [gene=dnaG] [locus_tag=b3066] [db_xref=UniProtKB/Swiss-Prot:P0ABS5] [protein=DNA primase] [protein_id=NP_417538.1] [location=3211107..3212852] [gbkey=CDS]",
+          "length": 1746
+        },
+        "nusA": {
+          "header": "lcl|NC_000913.3_cds_NP_417638.1_3117 [gene=nusA] [locus_tag=b3169] [db_xref=UniProtKB/Swiss-Prot:P0AFF6] [protein=transcription termination/antitermination protein NusA] [protein_id=NP_417638.1] [location=complement(3316039..3317526)] [gbkey=CDS]",
+          "length": 1488
+        },
+        "rpmA": {
+          "header": "lcl|NC_000913.3_cds_NP_417652.1_3131 [gene=rpmA] [locus_tag=b3185] [db_xref=UniProtKB/Swiss-Prot:P0A7L8] [protein=50S ribosomal subunit protein L27] [protein_id=NP_417652.1] [location=complement(3332862..3333119)] [gbkey=CDS]",
+          "length": 258
+        },
+        "rpsI": {
+          "header": "lcl|NC_000913.3_cds_NP_417697.1_3176 [gene=rpsI] [locus_tag=b3230] [db_xref=UniProtKB/Swiss-Prot:P0A7X3] [protein=30S ribosomal subunit protein S9] [protein_id=NP_417697.1] [location=complement(3377815..3378207)] [gbkey=CDS]",
+          "length": 393
+        },
+        "rplM": {
+          "header": "lcl|NC_000913.3_cds_NP_417698.1_3177 [gene=rplM] [locus_tag=b3231] [db_xref=UniProtKB/Swiss-Prot:P0AA10] [protein=50S ribosomal subunit protein L13] [protein_id=NP_417698.1] [location=complement(3378223..3378651)] [gbkey=CDS]",
+          "length": 429
+        },
+        "rpsK": {
+          "header": "lcl|NC_000913.3_cds_NP_417756.1_3233 [gene=rpsK] [locus_tag=b3297] [db_xref=UniProtKB/Swiss-Prot:P0A7R9] [protein=30S ribosomal subunit protein S11] [protein_id=NP_417756.1] [location=complement(3441709..3442098)] [gbkey=CDS]",
+          "length": 390
+        },
+        "rpsM": {
+          "header": "lcl|NC_000913.3_cds_NP_417757.1_3234 [gene=rpsM] [locus_tag=b3298] [db_xref=UniProtKB/Swiss-Prot:P0A7S9] [protein=30S ribosomal subunit protein S13] [protein_id=NP_417757.1] [location=complement(3442115..3442471)] [gbkey=CDS]",
+          "length": 357
+        },
+        "rpsE": {
+          "header": "lcl|NC_000913.3_cds_NP_417762.1_3239 [gene=rpsE] [locus_tag=b3303] [db_xref=UniProtKB/Swiss-Prot:P0A7W1] [protein=30S ribosomal subunit protein S5] [protein_id=NP_417762.1] [location=complement(3444726..3445229)] [gbkey=CDS]",
+          "length": 504
+        },
+        "rplF": {
+          "header": "lcl|NC_000913.3_cds_NP_417764.1_3241 [gene=rplF] [locus_tag=b3305] [db_xref=UniProtKB/Swiss-Prot:P0AG55] [protein=50S ribosomal subunit protein L6] [protein_id=NP_417764.1] [location=complement(3445607..3446140)] [gbkey=CDS]",
+          "length": 534
+        },
+        "rplE": {
+          "header": "lcl|NC_000913.3_cds_NP_417767.1_3244 [gene=rplE] [locus_tag=b3308] [db_xref=UniProtKB/Swiss-Prot:P62399] [protein=50S ribosomal subunit protein L5] [protein_id=NP_417767.1] [location=complement(3446899..3447438)] [gbkey=CDS]",
+          "length": 540
+        },
+        "rplN": {
+          "header": "lcl|NC_000913.3_cds_NP_417769.1_3246 [gene=rplN] [locus_tag=b3310] [db_xref=UniProtKB/Swiss-Prot:P0ADY3] [protein=50S ribosomal subunit protein L14] [protein_id=NP_417769.1] [location=complement(3447778..3448149)] [gbkey=CDS]",
+          "length": 372
+        },
+        "rplP": {
+          "header": "lcl|NC_000913.3_cds_NP_417772.1_3249 [gene=rplP] [locus_tag=b3313] [db_xref=UniProtKB/Swiss-Prot:P0ADY7] [protein=50S ribosomal subunit protein L16] [protein_id=NP_417772.1] [location=complement(3448759..3449169)] [gbkey=CDS]",
+          "length": 411
+        },
+        "rpsC": {
+          "header": "lcl|NC_000913.3_cds_NP_417773.1_3250 [gene=rpsC] [locus_tag=b3314] [db_xref=UniProtKB/Swiss-Prot:P0A7V3] [protein=30S ribosomal subunit protein S3] [protein_id=NP_417773.1] [location=complement(3449182..3449883)] [gbkey=CDS]",
+          "length": 702
+        },
+        "rpsS": {
+          "header": "lcl|NC_000913.3_cds_NP_417775.1_3252 [gene=rpsS] [locus_tag=b3316] [db_xref=UniProtKB/Swiss-Prot:P0A7U3] [protein=30S ribosomal subunit protein S19] [protein_id=NP_417775.1] [location=complement(3450248..3450526)] [gbkey=CDS]",
+          "length": 279
+        },
+        "rplB": {
+          "header": "lcl|NC_000913.3_cds_NP_417776.1_3253 [gene=rplB] [locus_tag=b3317] [db_xref=UniProtKB/Swiss-Prot:P60422] [protein=50S ribosomal subunit protein L2] [protein_id=NP_417776.1] [location=complement(3450543..3451364)] [gbkey=CDS]",
+          "length": 822
+        },
+        "rplD": {
+          "header": "lcl|NC_000913.3_cds_NP_417778.1_3255 [gene=rplD] [locus_tag=b3319] [db_xref=UniProtKB/Swiss-Prot:P60723] [protein=50S ribosomal subunit protein L4] [protein_id=NP_417778.1] [location=complement(3451681..3452286)] [gbkey=CDS]",
+          "length": 606
+        },
+        "rplC": {
+          "header": "lcl|NC_000913.3_cds_NP_417779.1_3256 [gene=rplC] [locus_tag=b3320] [db_xref=UniProtKB/Swiss-Prot:P60438] [protein=50S ribosomal subunit protein L3] [protein_id=NP_417779.1] [location=complement(3452297..3452926)] [gbkey=CDS]",
+          "length": 630
+        },
+        "rpsJ": {
+          "header": "lcl|NC_000913.3_cds_NP_417780.1_3257 [gene=rpsJ] [locus_tag=b3321] [db_xref=UniProtKB/Swiss-Prot:P0A7R5] [protein=30S ribosomal subunit protein S10] [protein_id=NP_417780.1] [location=complement(3452959..3453270)] [gbkey=CDS]",
+          "length": 312
+        },
+        "rplK": {
+          "header": "lcl|NC_000913.3_cds_NP_418410.1_3904 [gene=rplK] [locus_tag=b3983] [db_xref=UniProtKB/Swiss-Prot:P0A7J7] [protein=50S ribosomal subunit protein L11] [protein_id=NP_418410.1] [location=4178447..4178875] [gbkey=CDS]",
+          "length": 429
+        },
+        "rplA": {
+          "header": "lcl|NC_000913.3_cds_NP_418411.1_3905 [gene=rplA] [locus_tag=b3984] [db_xref=UniProtKB/Swiss-Prot:P0A7L0] [protein=50S ribosomal subunit protein L1] [protein_id=NP_418411.1] [location=4178879..4179583] [gbkey=CDS]",
+          "length": 705
+        },
+        "rplL": {
+          "header": "lcl|NC_000913.3_cds_NP_418413.1_3907 [gene=rplL] [locus_tag=b3986] [db_xref=UniProtKB/Swiss-Prot:P0A7K2] [protein=50S ribosomal subunit protein L12] [protein_id=NP_418413.1] [location=4180560..4180925] [gbkey=CDS]",
+          "length": 366
+        },
+        "rpoB": {
+          "header": "lcl|NC_000913.3_cds_NP_418414.1_3908 [gene=rpoB] [locus_tag=b3987] [db_xref=UniProtKB/Swiss-Prot:P0A8V2] [protein=RNA polymerase subunit beta] [protein_id=NP_418414.1] [location=4181245..4185273] [gbkey=CDS]",
+          "length": 4029
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000009045.1",
+      "expected_name": "Bacillus subtilis",
+      "organism": "Bacillus subtilis subsp. subtilis str. 168 (firmicutes)",
+      "metadata": {
+        "Assembly name": "ASM904v1",
+        "Organism name": "Bacillus subtilis subsp. subtilis str. 168 (firmicutes)",
+        "Infraspecific name": "strain=168",
+        "Taxid": "224308",
+        "BioSample": "SAMEA3138188",
+        "BioProject": "PRJNA76",
+        "Submitter": "BSNR",
+        "Date": "2009-08-12",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000009045.1",
+        "RefSeq assembly accession": "GCF_000009045.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/045/GCF_000009045.1_ASM904v1/",
+      "state": "complete",
+      "cds_sha256": "80c3ba0104183a011c0c99a34988233b631fba2f84f6a9f6b21703940b5b3b74",
+      "selected": {
+        "rplK": {
+          "header": "lcl|NC_000964.3_cds_NP_387983.2_102 [gene=rplK] [locus_tag=BSU_01020] [db_xref=EnsemblGenomes-Gn:BSU01020,EnsemblGenomes-Tr:CAB11878,GOA:Q06796,InterPro:IPR000911,InterPro:IPR006519,InterPro:IPR020783,InterPro:IPR020784,InterPro:IPR020785,InterPro:IPR036769,InterPro:IPR036796,PDB:3J3V,PDB:3J3W,PDB:3J9W,SubtiList:BG10163,UniProtKB/Swiss-Prot:Q06796] [protein=ribosomal protein L11 (BL11)] [protein_id=NP_387983.2] [location=118591..119016] [gbkey=CDS]",
+          "length": 426
+        },
+        "rplA": {
+          "header": "lcl|NC_000964.3_cds_NP_387984.2_103 [gene=rplA] [locus_tag=BSU_01030] [db_xref=EnsemblGenomes-Gn:BSU01030,EnsemblGenomes-Tr:CAB11879,GOA:Q06797,InterPro:IPR002143,InterPro:IPR005878,InterPro:IPR016095,InterPro:IPR023673,InterPro:IPR023674,InterPro:IPR028364,PDB:3J3V,PDB:3J3W,SubtiList:BG10164,UniProtKB/Swiss-Prot:Q06797] [protein=ribosomal protein L1 (BL1)] [protein_id=NP_387984.2] [location=119111..119809] [gbkey=CDS]",
+          "length": 699
+        },
+        "rplL": {
+          "header": "lcl|NC_000964.3_cds_NP_387986.1_105 [gene=rplL] [locus_tag=BSU_01050] [db_xref=EnsemblGenomes-Gn:BSU01050,EnsemblGenomes-Tr:CAB11881,GOA:P02394,InterPro:IPR000206,InterPro:IPR008932,InterPro:IPR013823,InterPro:IPR014719,InterPro:IPR036235,SubtiList:BG10726,UniProtKB/Swiss-Prot:P02394] [protein=ribosomal protein L12 (BL9)] [protein_id=NP_387986.1] [location=120607..120978] [gbkey=CDS]",
+          "length": 372
+        },
+        "rpoB": {
+          "header": "lcl|NC_000964.3_cds_NP_387988.2_107 [gene=rpoB] [locus_tag=BSU_01070] [db_xref=EnsemblGenomes-Gn:BSU01070,EnsemblGenomes-Tr:CAB11883,GOA:P37870,InterPro:IPR007120,InterPro:IPR007121,InterPro:IPR007641,InterPro:IPR007642,InterPro:IPR007644,InterPro:IPR007645,InterPro:IPR010243,InterPro:IPR015712,InterPro:IPR019462,PDB:2LY7,SubtiList:BG10728,UniProtKB/Swiss-Prot:P37870] [protein=RNA polymerase (beta subunit)] [protein_id=NP_387988.2] [location=121919..125500] [gbkey=CDS]",
+          "length": 3582
+        },
+        "rpsJ": {
+          "header": "lcl|NC_000964.3_cds_NP_387996.1_115 [gene=rpsJ] [locus_tag=BSU_01150] [db_xref=EnsemblGenomes-Gn:BSU01150,EnsemblGenomes-Tr:CAB11891,GOA:P21471,InterPro:IPR001848,InterPro:IPR018268,InterPro:IPR027486,InterPro:IPR036838,PDB:3J9W,PDB:5NJT,SubtiList:BG19008,UniProtKB/Swiss-Prot:P21471] [protein=ribosomal protein S10 (BS13); transcription antitermination factor] [protein_id=NP_387996.1] [location=135364..135672] [gbkey=CDS]",
+          "length": 309
+        },
+        "rplC": {
+          "header": "lcl|NC_000964.3_cds_NP_387997.1_116 [gene=rplC] [locus_tag=BSU_01160] [db_xref=EnsemblGenomes-Gn:BSU01160,EnsemblGenomes-Tr:CAB11892,GOA:P42920,InterPro:IPR000597,InterPro:IPR009000,InterPro:IPR019926,InterPro:IPR019927,PDB:3J3V,PDB:3J3W,PDB:3J9W,PDB:5NJT,SubtiList:BG11218,UniProtKB/Swiss-Prot:P42920] [protein=ribosomal protein L3 (BL3)] [protein_id=NP_387997.1] [location=135712..136341] [gbkey=CDS]",
+          "length": 630
+        },
+        "rplD": {
+          "header": "lcl|NC_000964.3_cds_NP_387998.1_117 [gene=rplD] [locus_tag=BSU_01170] [db_xref=EnsemblGenomes-Gn:BSU01170,EnsemblGenomes-Tr:CAB11893,GOA:P42921,InterPro:IPR002136,InterPro:IPR013005,InterPro:IPR023574,PDB:3J3V,PDB:3J3W,PDB:3J9W,PDB:5NJT,SubtiList:BG11219,UniProtKB/Swiss-Prot:P42921] [protein=ribosomal protein L4] [protein_id=NP_387998.1] [location=136369..136992] [gbkey=CDS]",
+          "length": 624
+        },
+        "rplB": {
+          "header": "lcl|NC_000964.3_cds_NP_388000.2_119 [gene=rplB] [locus_tag=BSU_01190] [db_xref=EnsemblGenomes-Gn:BSU01190,EnsemblGenomes-Tr:CAB11895,GOA:P42919,InterPro:IPR002171,InterPro:IPR005880,InterPro:IPR008991,InterPro:IPR012340,InterPro:IPR014722,InterPro:IPR014726,InterPro:IPR022666,InterPro:IPR022669,InterPro:IPR022671,PDB:3J3V,PDB:3J3W,PDB:3J9W,PDB:5NJT,SubtiList:BG11217,UniProtKB/Swiss-Prot:P42919] [protein=ribosomal protein L2 (BL2)] [protein_id=NP_388000.2] [location=137311..138144] [gbkey=CDS]",
+          "length": 834
+        },
+        "rpsS": {
+          "header": "lcl|NC_000964.3_cds_NP_388001.1_120 [gene=rpsS] [locus_tag=BSU_01200] [db_xref=EnsemblGenomes-Gn:BSU01200,EnsemblGenomes-Tr:CAB11896,GOA:P21476,InterPro:IPR002222,InterPro:IPR005732,InterPro:IPR020934,InterPro:IPR023575,PDB:3J9W,PDB:5NJT,SubtiList:BG19011,UniProtKB/Swiss-Prot:P21476] [protein=ribosomal protein S19 (BS19)] [protein_id=NP_388001.1] [location=138202..138480] [gbkey=CDS]",
+          "length": 279
+        },
+        "rpsC": {
+          "header": "lcl|NC_000964.3_cds_NP_388003.2_122 [gene=rpsC] [locus_tag=BSU_01220] [db_xref=EnsemblGenomes-Gn:BSU01220,EnsemblGenomes-Tr:CAB11898,GOA:P21465,InterPro:IPR001351,InterPro:IPR004044,InterPro:IPR004087,InterPro:IPR005704,InterPro:IPR009019,InterPro:IPR015946,InterPro:IPR018280,InterPro:IPR036419,PDB:3J9W,PDB:5NJT,SubtiList:BG19005,UniProtKB/Swiss-Prot:P21465] [protein=ribosomal protein S3 (BS3)] [protein_id=NP_388003.2] [location=138842..139498] [gbkey=CDS]",
+          "length": 657
+        },
+        "rplP": {
+          "header": "lcl|NC_000964.3_cds_NP_388004.1_123 [gene=rplP] [locus_tag=BSU_01230] [db_xref=EnsemblGenomes-Gn:BSU01230,EnsemblGenomes-Tr:CAB11899,GOA:P14577,InterPro:IPR000114,InterPro:IPR016180,InterPro:IPR020798,InterPro:IPR036920,PDB:3J9W,PDB:5NJT,SubtiList:BG10755,UniProtKB/Swiss-Prot:P14577] [protein=ribosomal protein L16] [protein_id=NP_388004.1] [location=139500..139934] [gbkey=CDS]",
+          "length": 435
+        },
+        "rplE": {
+          "header": "lcl|NC_000964.3_cds_NP_388009.1_128 [gene=rplE] [locus_tag=BSU_01280] [db_xref=EnsemblGenomes-Gn:BSU01280,EnsemblGenomes-Tr:CAB11904,GOA:P12877,InterPro:IPR002132,InterPro:IPR020929,InterPro:IPR020930,InterPro:IPR022803,InterPro:IPR031309,InterPro:IPR031310,PDB:3J3V,PDB:3J9W,PDB:5NJT,SubtiList:BG10760,UniProtKB/Swiss-Prot:P12877] [protein=ribosomal protein L5 (BL6)] [protein_id=NP_388009.1] [location=141195..141734] [gbkey=CDS]",
+          "length": 540
+        },
+        "rplF": {
+          "header": "lcl|NC_000964.3_cds_NP_388012.1_131 [gene=rplF] [locus_tag=BSU_01310] [db_xref=EnsemblGenomes-Gn:BSU01310,EnsemblGenomes-Tr:CAB11907,GOA:P46898,InterPro:IPR000702,InterPro:IPR002358,InterPro:IPR019906,InterPro:IPR020040,InterPro:IPR036789,PDB:3J3V,PDB:3J3W,PDB:3J9W,PDB:5NJT,SubtiList:BG11408,UniProtKB/Swiss-Prot:P46898] [protein=ribosomal protein L6 (BL8)] [protein_id=NP_388012.1] [location=142402..142941] [gbkey=CDS]",
+          "length": 540
+        },
+        "rpsE": {
+          "header": "lcl|NC_000964.3_cds_NP_388014.1_133 [gene=rpsE] [locus_tag=BSU_01330] [db_xref=EnsemblGenomes-Gn:BSU01330,EnsemblGenomes-Tr:CAB11909,GOA:P21467,InterPro:IPR000851,InterPro:IPR005324,InterPro:IPR005712,InterPro:IPR013810,InterPro:IPR014721,InterPro:IPR018192,InterPro:IPR020568,PDB:3J9W,PDB:5NJT,SubtiList:BG10442,UniProtKB/Swiss-Prot:P21467] [protein=ribosomal protein S5] [protein_id=NP_388014.1] [location=143361..143861] [gbkey=CDS]",
+          "length": 501
+        },
+        "rpsM": {
+          "header": "lcl|NC_000964.3_cds_NP_388022.2_142 [gene=rpsM] [locus_tag=BSU_01410] [db_xref=EnsemblGenomes-Gn:BSU01410,EnsemblGenomes-Tr:CAB11917,GOA:P20282,InterPro:IPR001892,InterPro:IPR010979,InterPro:IPR018269,InterPro:IPR019980,InterPro:IPR027437,PDB:3J9W,PDB:5NJT,SubtiList:BG10730,UniProtKB/Swiss-Prot:P20282] [protein=ribosomal protein S13] [protein_id=NP_388022.2] [location=147973..148338] [gbkey=CDS]",
+          "length": 366
+        },
+        "rpsK": {
+          "header": "lcl|NC_000964.3_cds_NP_388023.1_143 [gene=rpsK] [locus_tag=BSU_01420] [db_xref=EnsemblGenomes-Gn:BSU01420,EnsemblGenomes-Tr:CAB11918,GOA:P04969,InterPro:IPR001971,InterPro:IPR018102,InterPro:IPR019981,InterPro:IPR036967,PDB:3J9W,PDB:5NJT,SubtiList:BG10731,UniProtKB/Swiss-Prot:P04969] [protein=ribosomal protein S11 (BS11)] [protein_id=NP_388023.1] [location=148359..148754] [gbkey=CDS]",
+          "length": 396
+        },
+        "rplM": {
+          "header": "lcl|NC_000964.3_cds_NP_388030.2_150 [gene=rplM] [locus_tag=BSU_01490] [db_xref=EnsemblGenomes-Gn:BSU01490,EnsemblGenomes-Tr:CAB11925,GOA:P70974,InterPro:IPR005822,InterPro:IPR005823,InterPro:IPR023563,InterPro:IPR036899,PDB:3J3V,PDB:3J3W,PDB:3J9W,PDB:5NJT,SubtiList:BG11970,UniProtKB/Swiss-Prot:P70974] [protein=ribosomal protein L13] [protein_id=NP_388030.2] [location=153842..154279] [gbkey=CDS]",
+          "length": 438
+        },
+        "rpsI": {
+          "header": "lcl|NC_000964.3_cds_NP_388031.1_151 [gene=rpsI] [locus_tag=BSU_01500] [db_xref=EnsemblGenomes-Gn:BSU01500,EnsemblGenomes-Tr:CAB11926,GOA:P21470,InterPro:IPR000754,InterPro:IPR014721,InterPro:IPR020568,InterPro:IPR020574,InterPro:IPR023035,PDB:3J9W,PDB:5NJT,SubtiList:BG19007,UniProtKB/Swiss-Prot:P21470] [protein=ribosomal protein S9] [protein_id=NP_388031.1] [location=154300..154692] [gbkey=CDS]",
+          "length": 393
+        },
+        "rplS": {
+          "header": "lcl|NC_000964.3_cds_NP_389486.2_1649 [gene=rplS] [locus_tag=BSU_16040] [db_xref=EnsemblGenomes-Gn:BSU16040,EnsemblGenomes-Tr:CAB13477,GOA:O31742,InterPro:IPR001857,InterPro:IPR008991,InterPro:IPR018257,PDB:3J3V,PDB:3J3W,PDB:3J9W,PDB:5NJT,SubtiList:BG12667,UniProtKB/Swiss-Prot:O31742] [protein=ribosomal protein L19] [protein_id=NP_389486.2] [location=1676042..1676389] [gbkey=CDS]",
+          "length": 348
+        },
+        "rpsB": {
+          "header": "lcl|NC_000964.3_cds_NP_389531.1_1695 [gene=rpsB] [locus_tag=BSU_16490] [db_xref=EnsemblGenomes-Gn:BSU16490,EnsemblGenomes-Tr:CAB13522,GOA:P21464,InterPro:IPR001865,InterPro:IPR005706,InterPro:IPR018130,InterPro:IPR023591,PDB:3J9W,PDB:5NJT,SubtiList:BG19004,UniProtKB/Swiss-Prot:P21464] [protein=ribosomal protein S2] [protein_id=NP_389531.1] [location=1717933..1718673] [gbkey=CDS]",
+          "length": 741
+        },
+        "tsf": {
+          "header": "lcl|NC_000964.3_cds_NP_389532.1_1696 [gene=tsf] [locus_tag=BSU_16500] [db_xref=EnsemblGenomes-Gn:BSU16500,EnsemblGenomes-Tr:CAB13523,GOA:P80700,InterPro:IPR001816,InterPro:IPR009060,InterPro:IPR014039,InterPro:IPR018101,InterPro:IPR036402,SubtiList:BG19025,UniProtKB/Swiss-Prot:P80700] [protein=elongation factor Ts] [protein_id=NP_389532.1] [location=1718775..1719656] [gbkey=CDS]",
+          "length": 882
+        },
+        "frr": {
+          "header": "lcl|NC_000964.3_cds_NP_389534.1_1698 [gene=frr] [locus_tag=BSU_16520] [db_xref=EnsemblGenomes-Gn:BSU16520,EnsemblGenomes-Tr:CAB13525,GOA:P81101,InterPro:IPR002661,InterPro:IPR023584,InterPro:IPR036191,SubtiList:BG12587,UniProtKB/Swiss-Prot:P81101] [protein=ribosome recycling factor] [protein_id=NP_389534.1] [location=1720526..1721083] [gbkey=CDS]",
+          "length": 558
+        },
+        "nusA": {
+          "header": "lcl|NC_000964.3_cds_NP_389542.1_1706 [gene=nusA] [locus_tag=BSU_16600] [db_xref=EnsemblGenomes-Gn:BSU16600,EnsemblGenomes-Tr:CAB13533,GOA:P32727,InterPro:IPR003029,InterPro:IPR004087,InterPro:IPR009019,InterPro:IPR010213,InterPro:IPR012340,InterPro:IPR013735,InterPro:IPR015946,InterPro:IPR022967,InterPro:IPR025249,InterPro:IPR030842,InterPro:IPR036555,PDB:2MT4,SubtiList:BG10265,UniProtKB/Swiss-Prot:P32727] [protein=transcription translation coupling factor involved in Rho-dependent transcription termination] [protein_id=NP_389542.1] [location=1732281..1733396] [gbkey=CDS]",
+          "length": 1116
+        },
+        "dnaG": {
+          "header": "lcl|NC_000964.3_cds_NP_390400.2_2603 [gene=dnaG] [locus_tag=BSU_25210] [db_xref=EnsemblGenomes-Gn:BSU25210,EnsemblGenomes-Tr:CAB14451,GOA:P05096,InterPro:IPR002694,InterPro:IPR006171,InterPro:IPR006295,InterPro:IPR013264,InterPro:IPR016136,InterPro:IPR019475,InterPro:IPR030846,InterPro:IPR034151,InterPro:IPR036185,InterPro:IPR036977,InterPro:IPR037068,PDB:5GUJ,SubtiList:BG10313,UniProtKB/Swiss-Prot:P05096] [protein=DNA primase] [protein_id=NP_390400.2] [location=complement(2601528..2603339)] [gbkey=CDS]",
+          "length": 1812
+        },
+        "rpmA": {
+          "header": "lcl|NC_000964.3_cds_NP_390672.1_2893 [gene=rpmA] [locus_tag=BSU_27940] [db_xref=EnsemblGenomes-Gn:BSU27940,EnsemblGenomes-Tr:CAB14754,GOA:P05657,InterPro:IPR001684,InterPro:IPR018261,PDB:3J9W,PDB:5NJT,SubtiList:BG10335,UniProtKB/Swiss-Prot:P05657] [protein=ribosomal protein L27 (BL24)] [protein_id=NP_390672.1] [location=complement(2854880..2855164)] [gbkey=CDS]",
+          "length": 285
+        },
+        "rplT": {
+          "header": "lcl|NC_000964.3_cds_NP_390763.1_2987 [gene=rplT] [locus_tag=BSU_28850] [db_xref=EnsemblGenomes-Gn:BSU28850,EnsemblGenomes-Tr:CAB14845,GOA:P55873,InterPro:IPR005813,InterPro:IPR035566,PDB:3J3V,PDB:3J3W,PDB:3J9W,PDB:5NJT,SubtiList:BG11971,UniProtKB/Swiss-Prot:P55873] [protein=ribosomal protein L20] [protein_id=NP_390763.1] [location=complement(2952224..2952583)] [gbkey=CDS]",
+          "length": 360
+        },
+        "infC": {
+          "header": "lcl|NC_000964.3_cds_NP_390765.1_2989 [gene=infC] [locus_tag=BSU_28870] [db_xref=EnsemblGenomes-Gn:BSU28870,EnsemblGenomes-Tr:CAB14847,GOA:P55872,InterPro:IPR001288,InterPro:IPR019813,InterPro:IPR019814,InterPro:IPR019815,InterPro:IPR036787,InterPro:IPR036788,SubtiList:BG11944,UniProtKB/Swiss-Prot:P55872] [protein=initiation factor IF-3] [protein_id=NP_390765.1] [location=complement(2952828..2953349)] [gbkey=CDS]",
+          "length": 522
+        },
+        "smpB": {
+          "header": "lcl|NC_000964.3_cds_NP_391240.1_3475 [gene=smpB] [locus_tag=BSU_33600] [db_xref=EnsemblGenomes-Gn:BSU33600,EnsemblGenomes-Tr:CAB15365,GOA:O32230,InterPro:IPR000037,InterPro:IPR020081,InterPro:IPR023620,SubtiList:BG14064,UniProtKB/Swiss-Prot:O32230] [protein=tmRNA-binding protein] [protein_id=NP_391240.1] [location=complement(3451248..3451718)] [gbkey=CDS]",
+          "length": 471
+        },
+        "pgk": {
+          "header": "lcl|NC_000964.3_cds_NP_391273.1_3508 [gene=pgk] [locus_tag=BSU_33930] [db_xref=EnsemblGenomes-Gn:BSU33930,EnsemblGenomes-Tr:CAB15398,GOA:P40924,InterPro:IPR001576,InterPro:IPR015824,InterPro:IPR015911,InterPro:IPR036043,SubtiList:BG11062,UniProtKB/Swiss-Prot:P40924] [protein=phosphoglycerate kinase] [protein_id=NP_391273.1] [location=complement(3480197..3481381)] [gbkey=CDS]",
+          "length": 1185
+        },
+        "pyrG": {
+          "header": "lcl|NC_000964.3_cds_NP_391596.1_3834 [gene=pyrG] [locus_tag=BSU_37150] [db_xref=EnsemblGenomes-Gn:BSU37150,EnsemblGenomes-Tr:CAB15743,GOA:P13242,InterPro:IPR004468,InterPro:IPR017456,InterPro:IPR017926,InterPro:IPR027417,InterPro:IPR029062,InterPro:IPR033828,SubtiList:BG10410,UniProtKB/Swiss-Prot:P13242] [protein=CTP synthetase] [protein_id=NP_391596.1] [location=complement(3810693..3812300)] [gbkey=CDS]",
+          "length": 1608
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000195955.2",
+      "expected_name": "Mycobacterium tuberculosis",
+      "organism": "Mycobacterium tuberculosis H37Rv (high G+C Gram-positive bacteria)",
+      "metadata": {
+        "Assembly name": "ASM19595v2",
+        "Organism name": "Mycobacterium tuberculosis H37Rv (high G+C Gram-positive bacteria)",
+        "Infraspecific name": "strain=H37Rv",
+        "Taxid": "83332",
+        "BioSample": "SAMEA3138326",
+        "BioProject": "PRJNA224",
+        "Submitter": "Sanger Institute",
+        "Date": "2013-02-01",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000195955.2",
+        "RefSeq assembly accession": "GCF_000195955.2",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/955/GCF_000195955.2_ASM19595v2/",
+      "state": "complete",
+      "cds_sha256": "01f0163748e54bbd9b7be0d212abac197c0a3323fd521c4d8912ce3b3be46f73",
+      "selected": {
+        "rplK": {
+          "header": "lcl|NC_000962.3_cds_NP_215154.1_647 [gene=rplK] [locus_tag=Rv0640] [db_xref=GeneID:888045] [protein=50S ribosomal protein L11] [protein_id=NP_215154.1] [location=735022..735450] [gbkey=CDS]",
+          "length": 429
+        },
+        "rplA": {
+          "header": "lcl|NC_000962.3_cds_NP_215155.1_648 [gene=rplA] [locus_tag=Rv0641] [db_xref=GeneID:888043] [protein=50S ribosomal protein L1] [protein_id=NP_215155.1] [location=735517..736224] [gbkey=CDS]",
+          "length": 708
+        },
+        "rplL": {
+          "header": "lcl|NC_000962.3_cds_NP_215166.1_659 [gene=rplL] [locus_tag=Rv0652] [db_xref=GeneID:888078] [protein=50S ribosomal protein L7/L12] [protein_id=NP_215166.1] [location=748849..749241] [gbkey=CDS]",
+          "length": 393
+        },
+        "rpoB": {
+          "header": "lcl|NC_000962.3_cds_NP_215181.1_674 [gene=rpoB] [locus_tag=Rv0667] [db_xref=GeneID:888164] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=NP_215181.1] [location=759807..763325] [gbkey=CDS]",
+          "length": 3519
+        },
+        "rpsJ": {
+          "header": "lcl|NC_000962.3_cds_NP_215214.1_708 [gene=rpsJ] [locus_tag=Rv0700] [db_xref=GeneID:888331] [protein=30S ribosomal protein S10] [protein_id=NP_215214.1] [location=800487..800792] [gbkey=CDS]",
+          "length": 306
+        },
+        "rplC": {
+          "header": "lcl|NC_000962.3_cds_NP_215215.1_709 [gene=rplC] [locus_tag=Rv0701] [db_xref=GeneID:888343] [protein=50S ribosomal protein L3] [protein_id=NP_215215.1] [location=800809..801462] [gbkey=CDS]",
+          "length": 654
+        },
+        "rplD": {
+          "header": "lcl|NC_000962.3_cds_NP_215216.1_710 [gene=rplD] [locus_tag=Rv0702] [db_xref=GeneID:888345] [protein=50S ribosomal protein L4] [protein_id=NP_215216.1] [location=801462..802133] [gbkey=CDS]",
+          "length": 672
+        },
+        "rplB": {
+          "header": "lcl|NC_000962.3_cds_NP_215218.1_712 [gene=rplB] [locus_tag=Rv0704] [db_xref=GeneID:888341] [protein=50S ribosomal protein L2] [protein_id=NP_215218.1] [location=802528..803370] [gbkey=CDS]",
+          "length": 843
+        },
+        "rpsS": {
+          "header": "lcl|NC_000962.3_cds_NP_215219.1_713 [gene=rpsS] [locus_tag=Rv0705] [db_xref=GeneID:888356] [protein=30S ribosomal protein S19] [protein_id=NP_215219.1] [location=803411..803692] [gbkey=CDS]",
+          "length": 282
+        },
+        "rpsC": {
+          "header": "lcl|NC_000962.3_cds_NP_215221.1_715 [gene=rpsC] [locus_tag=Rv0707] [db_xref=GeneID:888357] [protein=30S ribosomal protein S3] [protein_id=NP_215221.1] [location=804282..805106] [gbkey=CDS]",
+          "length": 825
+        },
+        "rplP": {
+          "header": "lcl|NC_000962.3_cds_NP_215222.1_716 [gene=rplP] [locus_tag=Rv0708] [db_xref=GeneID:888377] [protein=50S ribosomal protein L16] [protein_id=NP_215222.1] [location=805110..805526] [gbkey=CDS]",
+          "length": 417
+        },
+        "rplN": {
+          "header": "lcl|NC_000962.3_cds_NP_215228.1_722 [gene=rplN] [locus_tag=Rv0714] [db_xref=GeneID:888411] [protein=50S ribosomal protein L14] [protein_id=NP_215228.1] [location=811373..811741] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplE": {
+          "header": "lcl|NC_000962.3_cds_NP_215230.1_724 [gene=rplE] [locus_tag=Rv0716] [db_xref=GeneID:888400] [protein=50S ribosomal protein L5] [protein_id=NP_215230.1] [location=812059..812622] [gbkey=CDS]",
+          "length": 564
+        },
+        "rplF": {
+          "header": "lcl|NC_000962.3_cds_NP_215233.1_727 [gene=rplF] [locus_tag=Rv0719] [db_xref=GeneID:888433] [protein=50S ribosomal protein L6] [protein_id=NP_215233.1] [location=813398..813937] [gbkey=CDS]",
+          "length": 540
+        },
+        "rpsE": {
+          "header": "lcl|NC_000962.3_cds_NP_215235.1_729 [gene=rpsE] [locus_tag=Rv0721] [db_xref=GeneID:888465] [protein=30S ribosomal protein S5] [protein_id=NP_215235.1] [location=814328..814990] [gbkey=CDS]",
+          "length": 663
+        },
+        "pgk": {
+          "header": "lcl|NC_000962.3_cds_NP_215953.1_1435 [gene=pgk] [locus_tag=Rv1437] [db_xref=GeneID:886636] [protein=phosphoglycerate kinase] [protein_id=NP_215953.1] [location=1614329..1615567] [gbkey=CDS]",
+          "length": 1239
+        },
+        "infC": {
+          "header": "lcl|NC_000962.3_cds_NP_216157.1_1641 [gene=infC] [locus_tag=Rv1641] [db_xref=GeneID:885478] [protein=initiation factor IF-3] [protein_id=NP_216157.1] [location=1852273..1852878] [gbkey=CDS]",
+          "length": 606
+        },
+        "rplT": {
+          "header": "lcl|NC_000962.3_cds_NP_216159.1_1643 [gene=rplT] [locus_tag=Rv1643] [db_xref=GeneID:885455] [protein=50S ribosomal protein L20] [protein_id=NP_216159.1] [location=1853184..1853573] [gbkey=CDS]",
+          "length": 390
+        },
+        "pyrG": {
+          "header": "lcl|NC_000962.3_cds_NP_216215.1_1697 [gene=pyrG] [locus_tag=Rv1699] [db_xref=GeneID:885048] [protein=CTP synthase] [protein_id=NP_216215.1] [location=1923829..1925589] [gbkey=CDS]",
+          "length": 1761
+        },
+        "dnaG": {
+          "header": "lcl|NC_000962.3_cds_NP_216859.1_2331 [gene=dnaG] [locus_tag=Rv2343c] [db_xref=GeneID:885996] [protein=DNA primase] [protein_id=NP_216859.1] [location=complement(2620533..2622452)] [gbkey=CDS]",
+          "length": 1920
+        },
+        "rpmA": {
+          "header": "lcl|NC_000962.3_cds_NP_216957.1_2431 [gene=rpmA] [locus_tag=Rv2441c] [db_xref=GeneID:885919] [protein=50S ribosomal protein L27] [protein_id=NP_216957.1] [location=complement(2739772..2740032)] [gbkey=CDS]",
+          "length": 261
+        },
+        "nusA": {
+          "header": "lcl|NC_000962.3_cds_NP_217357.1_2829 [gene=nusA] [locus_tag=Rv2841c] [db_xref=GeneID:888213] [protein=transcription termination/antitermination protein NusA] [protein_id=NP_217357.1] [location=complement(3148385..3149428)] [gbkey=CDS]",
+          "length": 1044
+        },
+        "frr": {
+          "header": "lcl|NC_000962.3_cds_NP_217398.1_2869 [gene=frr] [locus_tag=Rv2882c] [db_xref=GeneID:887464] [protein=ribosome recycling factor] [protein_id=NP_217398.1] [location=complement(3191644..3192201)] [gbkey=CDS]",
+          "length": 558
+        },
+        "tsf": {
+          "header": "lcl|NC_000962.3_cds_NP_217405.1_2876 [gene=tsf] [locus_tag=Rv2889c] [db_xref=GeneID:888187] [protein=elongation factor EF-Ts] [protein_id=NP_217405.1] [location=complement(3198292..3199107)] [gbkey=CDS]",
+          "length": 816
+        },
+        "rpsB": {
+          "header": "lcl|NC_000962.3_cds_NP_217406.1_2877 [gene=rpsB] [locus_tag=Rv2890c] [db_xref=GeneID:887187] [protein=30S ribosomal protein S2] [protein_id=NP_217406.1] [location=complement(3199119..3199982)] [gbkey=CDS]",
+          "length": 864
+        },
+        "rplS": {
+          "header": "lcl|NC_000962.3_cds_NP_217420.1_2891 [gene=rplS] [locus_tag=Rv2904c] [db_xref=GeneID:887356] [protein=50S ribosomal protein L19] [protein_id=NP_217420.1] [location=complement(3213912..3214253)] [gbkey=CDS]",
+          "length": 342
+        },
+        "smpB": {
+          "header": "lcl|NC_000962.3_cds_NP_217616.1_3092 [gene=smpB] [locus_tag=Rv3100c] [db_xref=GeneID:888675] [protein=SsrA-binding protein] [protein_id=NP_217616.1] [location=complement(3469301..3469783)] [gbkey=CDS]",
+          "length": 483
+        },
+        "rpsI": {
+          "header": "lcl|NC_000962.3_cds_NP_217959.1_3431 [gene=rpsI] [locus_tag=Rv3442c] [db_xref=GeneID:887488] [protein=30S ribosomal protein S9] [protein_id=NP_217959.1] [location=complement(3861495..3861950)] [gbkey=CDS]",
+          "length": 456
+        },
+        "rplM": {
+          "header": "lcl|NC_000962.3_cds_NP_217960.1_3432 [gene=rplM] [locus_tag=Rv3443c] [db_xref=GeneID:887584] [protein=50S ribosomal protein L13] [protein_id=NP_217960.1] [location=complement(3861947..3862390)] [gbkey=CDS]",
+          "length": 444
+        },
+        "rpsK": {
+          "header": "lcl|NC_000962.3_cds_NP_217976.1_3446 [gene=rpsK] [locus_tag=Rv3459c] [db_xref=GeneID:887524] [protein=30S ribosomal protein S11] [protein_id=NP_217976.1] [location=complement(3879273..3879692)] [gbkey=CDS]",
+          "length": 420
+        },
+        "rpsM": {
+          "header": "lcl|NC_000962.3_cds_NP_217977.1_3447 [gene=rpsM] [locus_tag=Rv3460c] [db_xref=GeneID:887514] [protein=30S ribosomal protein S13] [protein_id=NP_217977.1] [location=complement(3879696..3880070)] [gbkey=CDS]",
+          "length": 375
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000008565.1",
+      "expected_name": "Deinococcus radiodurans",
+      "organism": "Deinococcus radiodurans R1 = ATCC 13939 = DSM 20539 (bacteria)",
+      "metadata": {
+        "Assembly name": "ASM856v1",
+        "Organism name": "Deinococcus radiodurans R1 = ATCC 13939 = DSM 20539 (bacteria)",
+        "Infraspecific name": "strain=R1",
+        "Taxid": "243230",
+        "BioSample": "SAMN02603976",
+        "BioProject": "PRJNA65",
+        "Submitter": "TIGR",
+        "Date": "2001-09-28",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "GenBank assembly accession": "GCA_000008565.1",
+        "RefSeq assembly accession": "GCF_000008565.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/565/GCF_000008565.1_ASM856v1/",
+      "state": "complete",
+      "cds_sha256": "a006a7f756b649f3f8e5d73b3658412c6a07273ef145d64a2c39618945335679",
+      "selected": {
+        "rpmA": {
+          "header": "lcl|NC_001263.1_cds_WP_010886733.1_85 [gene=rpmA] [locus_tag=DR_RS00455] [protein=50S ribosomal protein L27] [protein_id=WP_010886733.1] [location=complement(87904..88179)] [gbkey=CDS]",
+          "length": 276
+        },
+        "rplM": {
+          "header": "lcl|NC_001263.1_cds_WP_010886820.1_174 [gene=rplM] [locus_tag=DR_RS00895] [protein=50S ribosomal protein L13] [protein_id=WP_010886820.1] [location=175553..175993] [gbkey=CDS]",
+          "length": 441
+        },
+        "rpsI": {
+          "header": "lcl|NC_001263.1_cds_WP_010886821.1_175 [gene=rpsI] [locus_tag=DR_RS00900] [protein=30S ribosomal protein S9] [protein_id=WP_010886821.1] [location=175996..176397] [gbkey=CDS]",
+          "length": 402
+        },
+        "rpsJ": {
+          "header": "lcl|NC_001263.1_cds_WP_010886955.1_309 [gene=rpsJ] [locus_tag=DR_RS01610] [protein=30S ribosomal protein S10] [protein_id=WP_010886955.1] [location=312365..312688] [gbkey=CDS]",
+          "length": 324
+        },
+        "rplC": {
+          "header": "lcl|NC_001263.1_cds_WP_010886956.1_310 [gene=rplC] [locus_tag=DR_RS01615] [protein=50S ribosomal protein L3] [protein_id=WP_010886956.1] [location=312685..313320] [gbkey=CDS]",
+          "length": 636
+        },
+        "rplD": {
+          "header": "lcl|NC_001263.1_cds_WP_010886957.1_311 [gene=rplD] [locus_tag=DR_RS01620] [protein=50S ribosomal protein L4] [protein_id=WP_010886957.1] [location=313320..313937] [gbkey=CDS]",
+          "length": 618
+        },
+        "rplB": {
+          "header": "lcl|NC_001263.1_cds_WP_010886959.1_313 [gene=rplB] [locus_tag=DR_RS01630] [protein=50S ribosomal protein L2] [protein_id=WP_010886959.1] [location=314235..315062] [gbkey=CDS]",
+          "length": 828
+        },
+        "rpsS": {
+          "header": "lcl|NC_001263.1_cds_WP_010886960.1_314 [gene=rpsS] [locus_tag=DR_RS01635] [protein=30S ribosomal protein S19] [protein_id=WP_010886960.1] [location=315074..315361] [gbkey=CDS]",
+          "length": 288
+        },
+        "rpsC": {
+          "header": "lcl|NC_001263.1_cds_WP_010886962.1_316 [gene=rpsC] [locus_tag=DR_RS01645] [protein=30S ribosomal protein S3] [protein_id=WP_010886962.1] [location=315762..316511] [gbkey=CDS]",
+          "length": 750
+        },
+        "rplP": {
+          "header": "lcl|NC_001263.1_cds_WP_025567820.1_317 [gene=rplP] [locus_tag=DR_RS01650] [protein=50S ribosomal protein L16] [protein_id=WP_025567820.1] [location=316511..316936] [gbkey=CDS]",
+          "length": 426
+        },
+        "rplN": {
+          "header": "lcl|NC_001263.1_cds_WP_010886966.1_320 [gene=rplN] [locus_tag=DR_RS01665] [protein=50S ribosomal protein L14] [protein_id=WP_010886966.1] [location=317410..317814] [gbkey=CDS]",
+          "length": 405
+        },
+        "rplE": {
+          "header": "lcl|NC_001263.1_cds_WP_010886968.1_322 [gene=rplE] [locus_tag=DR_RS01675] [protein=50S ribosomal protein L5] [protein_id=WP_010886968.1] [location=318280..318822] [gbkey=CDS]",
+          "length": 543
+        },
+        "rplS": {
+          "header": "lcl|NC_001263.1_cds_WP_010887401.1_763 [gene=rplS] [locus_tag=DR_RS03900] [protein=50S ribosomal protein L19] [protein_id=WP_010887401.1] [location=770965..771465] [gbkey=CDS]",
+          "length": 501
+        },
+        "smpB": {
+          "header": "lcl|NC_001263.1_cds_WP_027480230.1_1479 [gene=smpB] [locus_tag=DR_RS07515] [protein=SsrA-binding protein SmpB] [protein_id=WP_027480230.1] [location=1478241..1478672] [gbkey=CDS]",
+          "length": 432
+        },
+        "frr": {
+          "header": "lcl|NC_001263.1_cds_WP_010888149.1_1522 [gene=frr] [locus_tag=DR_RS07730] [protein=ribosome recycling factor] [protein_id=WP_010888149.1] [location=complement(1525895..1526446)] [gbkey=CDS]",
+          "length": 552
+        },
+        "tsf": {
+          "header": "lcl|NC_001263.1_cds_WP_010888151.1_1524 [gene=tsf] [locus_tag=DR_RS07740] [protein=translation elongation factor Ts] [protein_id=WP_010888151.1] [location=complement(1527349..1528143)] [gbkey=CDS]",
+          "length": 795
+        },
+        "rpsB": {
+          "header": "lcl|NC_001263.1_cds_WP_010888152.1_1525 [gene=rpsB] [locus_tag=DR_RS07745] [protein=30S ribosomal protein S2] [protein_id=WP_010888152.1] [location=complement(1528236..1529030)] [gbkey=CDS]",
+          "length": 795
+        },
+        "nusA": {
+          "header": "lcl|NC_001263.1_cds_WP_034350009.1_1816 [gene=nusA] [locus_tag=DR_RS09190] [protein=transcription termination factor NusA] [protein_id=WP_034350009.1] [location=1825106..1826296] [gbkey=CDS]",
+          "length": 1191
+        },
+        "rplT": {
+          "header": "lcl|NC_001263.1_cds_WP_010888637.1_2030 [gene=rplT] [locus_tag=DR_RS10265] [protein=50S ribosomal protein L20] [protein_id=WP_010888637.1] [location=complement(2025228..2025584)] [gbkey=CDS]",
+          "length": 357
+        },
+        "rplL": {
+          "header": "lcl|NC_001263.1_cds_WP_010888675.1_2070 [gene=rplL] [locus_tag=DR_RS10470] [protein=50S ribosomal protein L7/L12] [protein_id=WP_010888675.1] [location=complement(2058546..2058914)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplA": {
+          "header": "lcl|NC_001263.1_cds_WP_010888677.1_2072 [gene=rplA] [locus_tag=DR_RS10480] [protein=50S ribosomal protein L1] [protein_id=WP_010888677.1] [location=complement(2059694..2060395)] [gbkey=CDS]",
+          "length": 702
+        },
+        "rplK": {
+          "header": "lcl|NC_001263.1_cds_WP_010888678.1_2073 [gene=rplK] [locus_tag=DR_RS10485] [protein=50S ribosomal protein L11] [protein_id=WP_010888678.1] [location=complement(2060388..2060822)] [gbkey=CDS]",
+          "length": 435
+        },
+        "infC": {
+          "header": "lcl|NC_001263.1_cds_WP_010888718.1_2111 [gene=infC] [locus_tag=DR_RS10705] [protein=translation initiation factor IF-3] [protein_id=WP_010888718.1] [location=complement(2099093..2099731)] [gbkey=CDS]",
+          "length": 639
+        },
+        "rplF": {
+          "header": "lcl|NC_001263.1_cds_WP_010888742.1_2135 [gene=rplF] [locus_tag=DR_RS10830] [protein=50S ribosomal protein L6] [protein_id=WP_010888742.1] [location=2119830..2120387] [gbkey=CDS]",
+          "length": 558
+        },
+        "rpsE": {
+          "header": "lcl|NC_001263.1_cds_WP_034350334.1_2137 [gene=rpsE] [locus_tag=DR_RS10840] [protein=30S ribosomal protein S5] [protein_id=WP_034350334.1] [location=2120721..2121305] [gbkey=CDS]",
+          "length": 585
+        },
+        "rpsM": {
+          "header": "lcl|NC_001263.1_cds_WP_010888756.1_2149 [gene=rpsM] [locus_tag=DR_RS10900] [protein=30S ribosomal protein S13] [protein_id=WP_010888756.1] [location=2129542..2129922] [gbkey=CDS]",
+          "length": 381
+        },
+        "rpsK": {
+          "header": "lcl|NC_001263.1_cds_WP_010888757.1_2150 [gene=rpsK] [locus_tag=DR_RS10905] [protein=30S ribosomal protein S11] [protein_id=WP_010888757.1] [location=2129926..2130321] [gbkey=CDS]",
+          "length": 396
+        }
+      },
+      "multiple": {},
+      "rejected": {
+        "partial_or_pseudogene": 1
+      }
+    },
+    {
+      "accession": "GCF_000011065.1",
+      "expected_name": "Bacteroides thetaiotaomicron",
+      "organism": "Bacteroides thetaiotaomicron VPI-5482 (CFB group bacteria)",
+      "metadata": {
+        "Assembly name": "ASM1106v1",
+        "Organism name": "Bacteroides thetaiotaomicron VPI-5482 (CFB group bacteria)",
+        "Infraspecific name": "strain=VPI-5482",
+        "Taxid": "226186",
+        "BioSample": "SAMN02604314",
+        "BioProject": "PRJNA399",
+        "Submitter": "Washington University Department of Molecular Biology and Pharmacology",
+        "Date": "2003-03-28",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "GenBank assembly accession": "GCA_000011065.1",
+        "RefSeq assembly accession": "GCF_000011065.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/011/065/GCF_000011065.1_ASM1106v1/",
+      "state": "complete",
+      "cds_sha256": "83b8111f4809e256c05247d3be3872e255e626758029801c577c8d92334451f1",
+      "selected": {
+        "smpB": {
+          "header": "lcl|NC_004663.1_cds_WP_008760495.1_181 [gene=smpB] [locus_tag=BT_RS00880] [protein=SsrA-binding protein] [protein_id=WP_008760495.1] [location=187011..187463] [gbkey=CDS]",
+          "length": 453
+        },
+        "rplT": {
+          "header": "lcl|NC_004663.1_cds_WP_004297540.1_424 [gene=rplT] [locus_tag=BT_RS02075] [protein=50S ribosomal protein L20] [protein_id=WP_004297540.1] [location=512408..512758] [gbkey=CDS]",
+          "length": 351
+        },
+        "pgk": {
+          "header": "lcl|NC_004663.1_cds_WP_008763375.1_1674 [gene=pgk] [locus_tag=BT_RS08480] [protein=phosphoglycerate kinase] [protein_id=WP_008763375.1] [location=2064359..2065618] [gbkey=CDS]",
+          "length": 1260
+        },
+        "frr": {
+          "header": "lcl|NC_004663.1_cds_WP_008764014.1_2252 [gene=frr] [locus_tag=BT_RS11375] [protein=ribosome recycling factor] [protein_id=WP_008764014.1] [location=2818588..2819148] [gbkey=CDS]",
+          "length": 561
+        },
+        "rplS": {
+          "header": "lcl|NC_004663.1_cds_WP_005675578.1_2493 [gene=rplS] [locus_tag=BT_RS12600] [protein=50S ribosomal protein L19] [protein_id=WP_005675578.1] [location=3113000..3113353] [gbkey=CDS]",
+          "length": 354
+        },
+        "rpsK": {
+          "header": "lcl|NC_004663.1_cds_WP_004296327.1_2701 [gene=rpsK] [locus_tag=BT_RS13660] [protein=30S ribosomal protein S11] [protein_id=WP_004296327.1] [location=complement(3366096..3366485)] [gbkey=CDS]",
+          "length": 390
+        },
+        "rpsM": {
+          "header": "lcl|NC_004663.1_cds_WP_004296328.1_2702 [gene=rpsM] [locus_tag=BT_RS13665] [protein=30S ribosomal protein S13] [protein_id=WP_004296328.1] [location=complement(3366497..3366877)] [gbkey=CDS]",
+          "length": 381
+        },
+        "rpsE": {
+          "header": "lcl|NC_004663.1_cds_WP_008762045.1_2709 [gene=rpsE] [locus_tag=BT_RS13700] [protein=30S ribosomal protein S5] [protein_id=WP_008762045.1] [location=complement(3370082..3370600)] [gbkey=CDS]",
+          "length": 519
+        },
+        "rplF": {
+          "header": "lcl|NC_004663.1_cds_WP_008765429.1_2711 [gene=rplF] [locus_tag=BT_RS13710] [protein=50S ribosomal protein L6] [protein_id=WP_008765429.1] [location=complement(3370972..3371541)] [gbkey=CDS]",
+          "length": 570
+        },
+        "rplE": {
+          "header": "lcl|NC_004663.1_cds_WP_005675434.1_2714 [gene=rplE] [locus_tag=BT_RS13725] [protein=50S ribosomal protein L5] [protein_id=WP_005675434.1] [location=complement(3372313..3372870)] [gbkey=CDS]",
+          "length": 558
+        },
+        "rplN": {
+          "header": "lcl|NC_004663.1_cds_WP_004296340.1_2716 [gene=rplN] [locus_tag=BT_RS13735] [protein=50S ribosomal protein L14] [protein_id=WP_004296340.1] [location=complement(3373211..3373576)] [gbkey=CDS]",
+          "length": 366
+        },
+        "rplP": {
+          "header": "lcl|NC_004663.1_cds_WP_002558067.1_2719 [gene=rplP] [locus_tag=BT_RS13750] [protein=50S ribosomal protein L16] [protein_id=WP_002558067.1] [location=complement(3374048..3374482)] [gbkey=CDS]",
+          "length": 435
+        },
+        "rpsC": {
+          "header": "lcl|NC_004663.1_cds_WP_008762038.1_2720 [gene=rpsC] [locus_tag=BT_RS13755] [protein=30S ribosomal protein S3] [protein_id=WP_008762038.1] [location=complement(3374506..3375237)] [gbkey=CDS]",
+          "length": 732
+        },
+        "rpsS": {
+          "header": "lcl|NC_004663.1_cds_WP_008762037.1_2722 [gene=rpsS] [locus_tag=BT_RS13765] [protein=30S ribosomal protein S19] [protein_id=WP_008762037.1] [location=complement(3375689..3375958)] [gbkey=CDS]",
+          "length": 270
+        },
+        "rplB": {
+          "header": "lcl|NC_004663.1_cds_WP_008765427.1_2723 [gene=rplB] [locus_tag=BT_RS13770] [protein=50S ribosomal protein L2] [protein_id=WP_008765427.1] [location=complement(3375979..3376803)] [gbkey=CDS]",
+          "length": 825
+        },
+        "rplD": {
+          "header": "lcl|NC_004663.1_cds_WP_008762035.1_2725 [gene=rplD] [locus_tag=BT_RS13780] [protein=50S ribosomal protein L4] [protein_id=WP_008762035.1] [location=complement(3377116..3377742)] [gbkey=CDS]",
+          "length": 627
+        },
+        "rplC": {
+          "header": "lcl|NC_004663.1_cds_WP_008762034.1_2726 [gene=rplC] [locus_tag=BT_RS13785] [protein=50S ribosomal protein L3] [protein_id=WP_008762034.1] [location=complement(3377742..3378359)] [gbkey=CDS]",
+          "length": 618
+        },
+        "rpsJ": {
+          "header": "lcl|NC_004663.1_cds_WP_002558075.1_2727 [gene=rpsJ] [locus_tag=BT_RS13790] [protein=30S ribosomal protein S10] [protein_id=WP_002558075.1] [location=complement(3378378..3378683)] [gbkey=CDS]",
+          "length": 306
+        },
+        "rpoB": {
+          "header": "lcl|NC_004663.1_cds_WP_008762029.1_2733 [gene=rpoB] [locus_tag=BT_RS13820] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_008762029.1] [location=complement(3386937..3390749)] [gbkey=CDS]",
+          "length": 3813
+        },
+        "rplL": {
+          "header": "lcl|NC_004663.1_cds_WP_002558082.1_2734 [gene=rplL] [locus_tag=BT_RS13825] [protein=50S ribosomal protein L7/L12] [protein_id=WP_002558082.1] [location=complement(3390854..3391228)] [gbkey=CDS]",
+          "length": 375
+        },
+        "rplA": {
+          "header": "lcl|NC_004663.1_cds_WP_004310894.1_2736 [gene=rplA] [locus_tag=BT_RS13835] [protein=50S ribosomal protein L1] [protein_id=WP_004310894.1] [location=complement(3391810..3392508)] [gbkey=CDS]",
+          "length": 699
+        },
+        "rplK": {
+          "header": "lcl|NC_004663.1_cds_WP_008762027.1_2737 [gene=rplK] [locus_tag=BT_RS13840] [protein=50S ribosomal protein L11] [protein_id=WP_008762027.1] [location=complement(3392524..3392967)] [gbkey=CDS]",
+          "length": 444
+        },
+        "nusA": {
+          "header": "lcl|NC_004663.1_cds_WP_008763665.1_3404 [gene=nusA] [locus_tag=BT_RS17225] [protein=transcription termination factor NusA] [protein_id=WP_008763665.1] [location=4381917..4383236] [gbkey=CDS]",
+          "length": 1320
+        },
+        "rplM": {
+          "header": "lcl|NC_004663.1_cds_WP_008760800.1_3863 [gene=rplM] [locus_tag=BT_RS19570] [protein=50S ribosomal protein L13] [protein_id=WP_008760800.1] [location=5048996..5049457] [gbkey=CDS]",
+          "length": 462
+        },
+        "rpsI": {
+          "header": "lcl|NC_004663.1_cds_WP_011109004.1_3864 [gene=rpsI] [locus_tag=BT_RS19575] [protein=30S ribosomal protein S9] [protein_id=WP_011109004.1] [location=5049464..5049850] [gbkey=CDS]",
+          "length": 387
+        },
+        "rpsB": {
+          "header": "lcl|NC_004663.1_cds_WP_008760802.1_3865 [gene=rpsB] [locus_tag=BT_RS19580] [protein=30S ribosomal protein S2] [protein_id=WP_008760802.1] [location=5049972..5050808] [gbkey=CDS]",
+          "length": 837
+        },
+        "tsf": {
+          "header": "lcl|NC_004663.1_cds_WP_008764142.1_3866 [gene=tsf] [locus_tag=BT_RS19585] [protein=translation elongation factor Ts] [protein_id=WP_008764142.1] [location=5050934..5051926] [gbkey=CDS]",
+          "length": 993
+        },
+        "dnaG": {
+          "header": "lcl|NC_004663.1_cds_WP_011109025.1_3918 [gene=dnaG] [locus_tag=BT_RS19845] [protein=DNA primase] [protein_id=WP_011109025.1] [location=complement(5104729..5106921)] [gbkey=CDS]",
+          "length": 2193
+        },
+        "rpmA": {
+          "header": "lcl|NC_004663.1_cds_WP_008759983.1_4301 [gene=rpmA] [locus_tag=BT_RS21775] [protein=50S ribosomal protein L27] [protein_id=WP_008759983.1] [location=complement(5684237..5684506)] [gbkey=CDS]",
+          "length": 270
+        }
+      },
+      "multiple": {},
+      "rejected": {
+        "partial_or_pseudogene": 1
+      }
+    },
+    {
+      "accession": "GCF_000006985.1",
+      "expected_name": "Chlorobium tepidum",
+      "organism": "Chlorobaculum tepidum TLS (green sulfur bacteria)",
+      "metadata": {
+        "Assembly name": "ASM698v1",
+        "Organism name": "Chlorobaculum tepidum TLS (green sulfur bacteria)",
+        "Infraspecific name": "strain=TLS",
+        "Taxid": "194439",
+        "BioSample": "SAMN02604006",
+        "BioProject": "PRJNA302",
+        "Submitter": "TIGR",
+        "Date": "2002-07-02",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000006985.1",
+        "RefSeq assembly accession": "GCF_000006985.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/006/985/GCF_000006985.1_ASM698v1/",
+      "state": "unavailable",
+      "reason": "Unexpected organism name: Chlorobaculum tepidum TLS (green sulfur bacteria)"
+    },
+    {
+      "accession": "GCF_000008625.1",
+      "expected_name": "Aquifex aeolicus",
+      "organism": "Aquifex aeolicus VF5 (aquificales)",
+      "metadata": {
+        "Assembly name": "ASM862v1",
+        "Organism name": "Aquifex aeolicus VF5 (aquificales)",
+        "Infraspecific name": "strain=VF5",
+        "Taxid": "224324",
+        "BioSample": "SAMN02603207",
+        "BioProject": "PRJNA215",
+        "Submitter": "DIVERSA",
+        "Date": "2001-08-23",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000008625.1",
+        "RefSeq assembly accession": "GCF_000008625.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/625/GCF_000008625.1_ASM862v1/",
+      "state": "complete",
+      "cds_sha256": "73490c2e0212d204ae3a4570ffb1056fd45909a848b9bb1d4ecb382899ed9c3f",
+      "selected": {
+        "rpsJ": {
+          "header": "lcl|NC_000918.1_cds_WP_010879926.1_3 [gene=rpsJ] [locus_tag=AQ_RS00015] [protein=30S ribosomal protein S10] [protein_id=WP_010879926.1] [location=3346..3660] [gbkey=CDS]",
+          "length": 315
+        },
+        "rplC": {
+          "header": "lcl|NC_000918.1_cds_WP_010879927.1_4 [gene=rplC] [locus_tag=AQ_RS00020] [protein=50S ribosomal protein L3] [protein_id=WP_010879927.1] [location=3665..4390] [gbkey=CDS]",
+          "length": 726
+        },
+        "rplD": {
+          "header": "lcl|NC_000918.1_cds_WP_010879928.1_5 [gene=rplD] [locus_tag=AQ_RS00025] [protein=50S ribosomal protein L4] [protein_id=WP_010879928.1] [location=4387..4986] [gbkey=CDS]",
+          "length": 600
+        },
+        "rplB": {
+          "header": "lcl|NC_000918.1_cds_WP_010879930.1_7 [gene=rplB] [locus_tag=AQ_RS00035] [protein=50S ribosomal protein L2] [protein_id=WP_010879930.1] [location=5313..6227] [gbkey=CDS]",
+          "length": 915
+        },
+        "rpsS": {
+          "header": "lcl|NC_000918.1_cds_WP_164930824.1_8 [gene=rpsS] [locus_tag=AQ_RS00040] [protein=30S ribosomal protein S19] [protein_id=WP_164930824.1] [location=6625..6900] [gbkey=CDS]",
+          "length": 276
+        },
+        "rplP": {
+          "header": "lcl|NC_000918.1_cds_WP_010879934.1_11 [gene=rplP] [locus_tag=AQ_RS00055] [protein=50S ribosomal protein L16] [protein_id=WP_010879934.1] [location=8017..8445] [gbkey=CDS]",
+          "length": 429
+        },
+        "rpsK": {
+          "header": "lcl|NC_000918.1_cds_WP_010879983.1_63 [gene=rpsK] [locus_tag=AQ_RS00310] [protein=30S ribosomal protein S11] [protein_id=WP_010879983.1] [location=complement(46465..46842)] [gbkey=CDS]",
+          "length": 378
+        },
+        "rpsM": {
+          "header": "lcl|NC_000918.1_cds_WP_010879984.1_64 [gene=rpsM] [locus_tag=AQ_RS00315] [protein=30S ribosomal protein S13] [protein_id=WP_010879984.1] [location=complement(46858..47238)] [gbkey=CDS]",
+          "length": 381
+        },
+        "nusA": {
+          "header": "lcl|NC_000918.1_cds_WP_010880116.1_211 [gene=nusA] [locus_tag=AQ_RS01030] [protein=transcription termination factor NusA] [protein_id=WP_010880116.1] [location=complement(165358..166371)] [gbkey=CDS]",
+          "length": 1014
+        },
+        "smpB": {
+          "header": "lcl|NC_000918.1_cds_WP_010880138.1_237 [gene=smpB] [locus_tag=AQ_RS01160] [protein=SsrA-binding protein SmpB] [protein_id=WP_010880138.1] [location=complement(186900..187373)] [gbkey=CDS]",
+          "length": 474
+        },
+        "frr": {
+          "header": "lcl|NC_000918.1_cds_WP_010880426.1_571 [gene=frr] [locus_tag=AQ_RS02835] [protein=ribosome recycling factor] [protein_id=WP_010880426.1] [location=complement(487644..488198)] [gbkey=CDS]",
+          "length": 555
+        },
+        "tsf": {
+          "header": "lcl|NC_000918.1_cds_WP_010880428.1_573 [gene=tsf] [locus_tag=AQ_RS02845] [protein=translation elongation factor Ts] [protein_id=WP_010880428.1] [location=complement(488926..489798)] [gbkey=CDS]",
+          "length": 873
+        },
+        "rplT": {
+          "header": "lcl|NC_000918.1_cds_WP_010880587.1_747 [gene=rplT] [locus_tag=AQ_RS03760] [protein=50S ribosomal protein L20] [protein_id=WP_010880587.1] [location=655685..656041] [gbkey=CDS]",
+          "length": 357
+        },
+        "dnaG": {
+          "header": "lcl|NC_000918.1_cds_WP_010880968.1_1166 [gene=dnaG] [locus_tag=AQ_RS05865] [protein=DNA primase] [protein_id=WP_010880968.1] [location=complement(1062135..1063631)] [gbkey=CDS]",
+          "length": 1497
+        },
+        "rpsE": {
+          "header": "lcl|NC_000918.1_cds_WP_010881066.1_1273 [gene=rpsE] [locus_tag=AQ_RS06405] [protein=30S ribosomal protein S5] [protein_id=WP_010881066.1] [location=complement(1155038..1155664)] [gbkey=CDS]",
+          "length": 627
+        },
+        "rplF": {
+          "header": "lcl|NC_000918.1_cds_WP_010881068.1_1275 [gene=rplF] [locus_tag=AQ_RS06415] [protein=50S ribosomal protein L6] [protein_id=WP_010881068.1] [location=complement(1156063..1156614)] [gbkey=CDS]",
+          "length": 552
+        },
+        "rplE": {
+          "header": "lcl|NC_000918.1_cds_WP_010881071.1_1278 [gene=rplE] [locus_tag=AQ_RS06430] [protein=50S ribosomal protein L5] [protein_id=WP_010881071.1] [location=complement(1157396..1157962)] [gbkey=CDS]",
+          "length": 567
+        },
+        "rplN": {
+          "header": "lcl|NC_000918.1_cds_WP_010881073.1_1280 [gene=rplN] [locus_tag=AQ_RS06440] [protein=50S ribosomal protein L14] [protein_id=WP_010881073.1] [location=complement(1158362..1158727)] [gbkey=CDS]",
+          "length": 366
+        },
+        "rpmA": {
+          "header": "lcl|NC_000918.1_cds_WP_010881153.1_1372 [gene=rpmA] [locus_tag=AQ_RS06950] [protein=50S ribosomal protein L27] [protein_id=WP_010881153.1] [location=1251717..1252013] [gbkey=CDS]",
+          "length": 297
+        },
+        "infC": {
+          "header": "lcl|NC_000918.1_cds_WP_010881156.1_1376 [gene=infC] [locus_tag=AQ_RS06970] [protein=translation initiation factor IF-3] [protein_id=WP_010881156.1] [location=complement(1255532..1256059)] [gbkey=CDS]",
+          "length": 528
+        },
+        "rplM": {
+          "header": "lcl|NC_000918.1_cds_WP_010881226.1_1457 [gene=rplM] [locus_tag=AQ_RS07375] [protein=50S ribosomal protein L13] [protein_id=WP_010881226.1] [location=1323947..1324381] [gbkey=CDS]",
+          "length": 435
+        },
+        "rpsI": {
+          "header": "lcl|NC_000918.1_cds_WP_010881227.1_1458 [gene=rpsI] [locus_tag=AQ_RS07380] [protein=30S ribosomal protein S9] [protein_id=WP_010881227.1] [location=1324378..1324821] [gbkey=CDS]",
+          "length": 444
+        },
+        "rplK": {
+          "header": "lcl|NC_000918.1_cds_WP_010881263.1_1499 [gene=rplK] [locus_tag=AQ_RS07610] [protein=50S ribosomal protein L11] [protein_id=WP_010881263.1] [location=1359386..1359823] [gbkey=CDS]",
+          "length": 438
+        },
+        "rplA": {
+          "header": "lcl|NC_000918.1_cds_WP_010881264.1_1500 [gene=rplA] [locus_tag=AQ_RS07615] [protein=50S ribosomal protein L1] [protein_id=WP_010881264.1] [location=1359828..1360556] [gbkey=CDS]",
+          "length": 729
+        },
+        "rplL": {
+          "header": "lcl|NC_000918.1_cds_WP_010881266.1_1502 [gene=rplL] [locus_tag=AQ_RS07625] [protein=50S ribosomal protein L7/L12] [protein_id=WP_010881266.1] [location=1361173..1361559] [gbkey=CDS]",
+          "length": 387
+        },
+        "rplS": {
+          "header": "lcl|NC_000918.1_cds_WP_010881272.1_1508 [gene=rplS] [locus_tag=AQ_RS07655] [protein=50S ribosomal protein L19] [protein_id=WP_010881272.1] [location=1374064..1374528] [gbkey=CDS]",
+          "length": 465
+        },
+        "rpsB": {
+          "header": "lcl|NC_000918.1_cds_WP_010881314.1_1555 [gene=rpsB] [locus_tag=AQ_RS07890] [protein=30S ribosomal protein S2] [protein_id=WP_010881314.1] [location=complement(1410986..1411810)] [gbkey=CDS]",
+          "length": 825
+        }
+      },
+      "multiple": {},
+      "rejected": {
+        "partial_or_pseudogene": 1
+      }
+    },
+    {
+      "accession": "GCF_000008545.1",
+      "expected_name": "Thermotoga maritima",
+      "organism": "Thermotoga maritima MSB8 (thermotogales)",
+      "metadata": {
+        "Assembly name": "ASM854v1",
+        "Organism name": "Thermotoga maritima MSB8 (thermotogales)",
+        "Infraspecific name": "strain=MSB8",
+        "Taxid": "243274",
+        "BioSample": "SAMN02603986",
+        "BioProject": "PRJNA111",
+        "Submitter": "TIGR",
+        "Date": "2001-09-18",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "GenBank assembly accession": "GCA_000008545.1",
+        "RefSeq assembly accession": "GCF_000008545.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/545/GCF_000008545.1_ASM854v1/",
+      "state": "complete",
+      "cds_sha256": "a3c8e8b5df01860285e28821011a58de148f340c88bf24b5d9f6c9c91d351524",
+      "selected": {
+        "rplK": {
+          "header": "lcl|NC_000853.1_cds_WP_004081512.1_447 [gene=rplK] [locus_tag=TM_RS02325] [protein=50S ribosomal protein L11] [protein_id=WP_004081512.1] [location=475970..476395] [gbkey=CDS]",
+          "length": 426
+        },
+        "rplA": {
+          "header": "lcl|NC_000853.1_cds_WP_004081511.1_448 [gene=rplA] [locus_tag=TM_RS02330] [protein=50S ribosomal protein L1] [protein_id=WP_004081511.1] [location=476419..477120] [gbkey=CDS]",
+          "length": 702
+        },
+        "rplL": {
+          "header": "lcl|NC_000853.1_cds_WP_004081509.1_450 [gene=rplL] [locus_tag=TM_RS02340] [protein=50S ribosomal protein L7/L12] [protein_id=WP_004081509.1] [location=477816..478202] [gbkey=CDS]",
+          "length": 387
+        },
+        "rpsB": {
+          "header": "lcl|NC_000853.1_cds_WP_004080936.1_758 [gene=rpsB] [locus_tag=TM_RS03905] [protein=30S ribosomal protein S2] [protein_id=WP_004080936.1] [location=789566..790354] [gbkey=CDS]",
+          "length": 789
+        },
+        "frr": {
+          "header": "lcl|NC_000853.1_cds_WP_004081616.1_1390 [gene=frr] [locus_tag=TM_RS07105] [protein=ribosome recycling factor] [protein_id=WP_004081616.1] [location=complement(1414539..1415096)] [gbkey=CDS]",
+          "length": 558
+        },
+        "dnaG": {
+          "header": "lcl|NC_000853.1_cds_WP_004081732.1_1443 [gene=dnaG] [locus_tag=TM_RS07360] [protein=DNA primase] [protein_id=WP_004081732.1] [location=complement(1469178..1470875)] [gbkey=CDS]",
+          "length": 1698
+        },
+        "rpsI": {
+          "header": "lcl|NC_000853.1_cds_WP_004081735.1_1444 [gene=rpsI] [locus_tag=TM_RS07365] [protein=30S ribosomal protein S9] [protein_id=WP_004081735.1] [location=complement(1470954..1471358)] [gbkey=CDS]",
+          "length": 405
+        },
+        "rplM": {
+          "header": "lcl|NC_000853.1_cds_WP_004081738.1_1445 [gene=rplM] [locus_tag=TM_RS07370] [protein=50S ribosomal protein L13] [protein_id=WP_004081738.1] [location=complement(1471378..1471827)] [gbkey=CDS]",
+          "length": 450
+        },
+        "rpmA": {
+          "header": "lcl|NC_000853.1_cds_WP_004081742.1_1447 [gene=rpmA] [locus_tag=TM_RS07380] [protein=50S ribosomal protein L27] [protein_id=WP_004081742.1] [location=complement(1472376..1472627)] [gbkey=CDS]",
+          "length": 252
+        },
+        "rpsK": {
+          "header": "lcl|NC_000853.1_cds_WP_004081783.1_1467 [gene=rpsK] [locus_tag=TM_RS07480] [protein=30S ribosomal protein S11] [protein_id=WP_004081783.1] [location=complement(1485705..1486097)] [gbkey=CDS]",
+          "length": 393
+        },
+        "rpsM": {
+          "header": "lcl|NC_000853.1_cds_WP_004081785.1_1468 [gene=rpsM] [locus_tag=TM_RS07485] [protein=30S ribosomal protein S13] [protein_id=WP_004081785.1] [location=complement(1486116..1486493)] [gbkey=CDS]",
+          "length": 378
+        },
+        "rpsE": {
+          "header": "lcl|NC_000853.1_cds_WP_041426931.1_1476 [gene=rpsE] [locus_tag=TM_RS07525] [protein=30S ribosomal protein S5] [protein_id=WP_041426931.1] [location=complement(1490211..1490729)] [gbkey=CDS]",
+          "length": 519
+        },
+        "rplF": {
+          "header": "lcl|NC_000853.1_cds_WP_004081804.1_1478 [gene=rplF] [locus_tag=TM_RS07535] [protein=50S ribosomal protein L6] [protein_id=WP_004081804.1] [location=complement(1491145..1491699)] [gbkey=CDS]",
+          "length": 555
+        },
+        "rplE": {
+          "header": "lcl|NC_000853.1_cds_WP_004081811.1_1481 [gene=rplE] [locus_tag=TM_RS07550] [protein=50S ribosomal protein L5] [protein_id=WP_004081811.1] [location=complement(1492333..1492887)] [gbkey=CDS]",
+          "length": 555
+        },
+        "rplN": {
+          "header": "lcl|NC_000853.1_cds_WP_004081816.1_1483 [gene=rplN] [locus_tag=TM_RS07560] [protein=50S ribosomal protein L14] [protein_id=WP_004081816.1] [location=complement(1493231..1493599)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplP": {
+          "header": "lcl|NC_000853.1_cds_WP_004081822.1_1486 [gene=rplP] [locus_tag=TM_RS07575] [protein=50S ribosomal protein L16] [protein_id=WP_004081822.1] [location=complement(1494121..1494549)] [gbkey=CDS]",
+          "length": 429
+        },
+        "rpsC": {
+          "header": "lcl|NC_000853.1_cds_WP_010865350.1_1487 [gene=rpsC] [locus_tag=TM_RS07580] [protein=30S ribosomal protein S3] [protein_id=WP_010865350.1] [location=complement(1494564..1495193)] [gbkey=CDS]",
+          "length": 630
+        },
+        "rpsS": {
+          "header": "lcl|NC_000853.1_cds_WP_004081828.1_1489 [gene=rpsS] [locus_tag=TM_RS07590] [protein=30S ribosomal protein S19] [protein_id=WP_004081828.1] [location=complement(1495694..1495981)] [gbkey=CDS]",
+          "length": 288
+        },
+        "rplB": {
+          "header": "lcl|NC_000853.1_cds_WP_004081830.1_1490 [gene=rplB] [locus_tag=TM_RS07595] [protein=50S ribosomal protein L2] [protein_id=WP_004081830.1] [location=complement(1495995..1496825)] [gbkey=CDS]",
+          "length": 831
+        },
+        "rplD": {
+          "header": "lcl|NC_000853.1_cds_WP_004081834.1_1492 [gene=rplD] [locus_tag=TM_RS07605] [protein=50S ribosomal protein L4] [protein_id=WP_004081834.1] [location=complement(1497113..1497820)] [gbkey=CDS]",
+          "length": 708
+        },
+        "rplC": {
+          "header": "lcl|NC_000853.1_cds_WP_004081835.1_1493 [gene=rplC] [locus_tag=TM_RS07610] [protein=50S ribosomal protein L3] [protein_id=WP_004081835.1] [location=complement(1497841..1498464)] [gbkey=CDS]",
+          "length": 624
+        },
+        "rpsJ": {
+          "header": "lcl|NC_000853.1_cds_WP_004081837.1_1494 [gene=rpsJ] [locus_tag=TM_RS07615] [protein=30S ribosomal protein S10] [protein_id=WP_004081837.1] [location=complement(1498483..1498791)] [gbkey=CDS]",
+          "length": 309
+        },
+        "rplS": {
+          "header": "lcl|NC_000853.1_cds_WP_004081989.1_1564 [gene=rplS] [locus_tag=TM_RS07975] [protein=50S ribosomal protein L19] [protein_id=WP_004081989.1] [location=1558629..1558976] [gbkey=CDS]",
+          "length": 348
+        },
+        "infC": {
+          "header": "lcl|NC_000853.1_cds_WP_004082027.1_1584 [gene=infC] [locus_tag=TM_RS08095] [protein=translation initiation factor IF-3] [protein_id=WP_004082027.1] [location=1580824..1581258] [gbkey=CDS]",
+          "length": 435
+        },
+        "rplT": {
+          "header": "lcl|NC_000853.1_cds_WP_004082031.1_1586 [gene=rplT] [locus_tag=TM_RS08105] [protein=50S ribosomal protein L20] [protein_id=WP_004082031.1] [location=1581484..1581840] [gbkey=CDS]",
+          "length": 357
+        },
+        "tsf": {
+          "header": "lcl|NC_000853.1_cds_WP_004082052.1_1599 [gene=tsf] [locus_tag=TM_RS08170] [protein=translation elongation factor Ts] [protein_id=WP_004082052.1] [location=complement(1594978..1595577)] [gbkey=CDS]",
+          "length": 600
+        },
+        "nusA": {
+          "header": "lcl|NC_000853.1_cds_WP_004082323.1_1771 [gene=nusA] [locus_tag=TM_RS09045] [protein=transcription termination factor NusA] [protein_id=WP_004082323.1] [location=complement(1754024..1755058)] [gbkey=CDS]",
+          "length": 1035
+        }
+      },
+      "multiple": {},
+      "rejected": {
+        "partial_or_pseudogene": 1
+      }
+    },
+    {
+      "accession": "GCF_000008725.1",
+      "expected_name": "Chlamydia trachomatis",
+      "organism": "Chlamydia trachomatis D/UW-3/CX (chlamydias)",
+      "metadata": {
+        "Assembly name": "ASM872v1",
+        "Organism name": "Chlamydia trachomatis D/UW-3/CX (chlamydias)",
+        "Infraspecific name": "strain=D/UW-3/CX",
+        "Taxid": "272561",
+        "BioSample": "SAMN02603114",
+        "BioProject": "PRJNA45",
+        "Submitter": "ChGP",
+        "Date": "2001-09-13",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000008725.1",
+        "RefSeq assembly accession": "GCF_000008725.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/725/GCF_000008725.1_ASM872v1/",
+      "state": "complete",
+      "cds_sha256": "5676b7dbcfc374ce46719ff4898e50fd36c94eae294a14ce1b6c267c59baef98",
+      "selected": {
+        "smpB": {
+          "header": "lcl|NC_000117.1_cds_NP_219579.1_78 [gene=smpB] [locus_tag=CT_076] [db_xref=GeneID:884115] [protein=SsrA-binding protein] [protein_id=NP_219579.1] [location=90560..91015] [gbkey=CDS]",
+          "length": 456
+        },
+        "nusA": {
+          "header": "lcl|NC_000117.1_cds_NP_219600.1_99 [gene=nusA] [locus_tag=CT_097] [db_xref=GeneID:884167] [protein=transcription termination/antitermination protein NusA] [protein_id=NP_219600.1] [location=complement(112543..113847)] [gbkey=CDS]",
+          "length": 1305
+        },
+        "pyrG": {
+          "header": "lcl|NC_000117.1_cds_NP_219687.1_186 [gene=pyrG] [locus_tag=CT_183] [db_xref=GeneID:884940] [protein=CTP synthetase] [protein_id=NP_219687.1] [location=204429..206048] [gbkey=CDS]",
+          "length": 1620
+        },
+        "rpoB": {
+          "header": "lcl|NC_000117.1_cds_NP_219820.1_317 [gene=rpoB] [locus_tag=CT_315] [db_xref=GeneID:884809] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=NP_219820.1] [location=complement(354702..358460)] [gbkey=CDS]",
+          "length": 3759
+        },
+        "tsf": {
+          "header": "lcl|NC_000117.1_cds_NP_220198.1_689 [gene=tsf] [locus_tag=CT_679] [db_xref=GeneID:884475] [protein=elongation factor TS] [protein_id=NP_220198.1] [location=complement(776816..777664)] [gbkey=CDS]",
+          "length": 849
+        },
+        "pgk": {
+          "header": "lcl|NC_000117.1_cds_NP_220212.1_703 [gene=pgk] [locus_tag=CT_693] [db_xref=GeneID:884491] [protein=phosphoglycerate kinase] [protein_id=NP_220212.1] [location=794941..796152] [gbkey=CDS]",
+          "length": 1212
+        },
+        "dnaG": {
+          "header": "lcl|NC_000117.1_cds_NP_220313.1_804 [gene=dnaG] [locus_tag=CT_794] [db_xref=GeneID:884592] [protein=DNA primase] [protein_id=NP_220313.1] [location=928463..930250] [gbkey=CDS]",
+          "length": 1788
+        },
+        "infC": {
+          "header": "lcl|NC_000117.1_cds_NP_220354.1_845 [gene=infC] [locus_tag=CT_833] [db_xref=GeneID:884636] [protein=translation initiation factor IF-3] [protein_id=NP_220354.1] [location=982172..982699] [gbkey=CDS]",
+          "length": 528
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000008525.1",
+      "expected_name": "Helicobacter pylori",
+      "organism": "Helicobacter pylori 26695 (e-proteobacteria)",
+      "metadata": {
+        "Assembly name": "ASM852v1",
+        "Organism name": "Helicobacter pylori 26695 (e-proteobacteria)",
+        "Infraspecific name": "strain=26695",
+        "Taxid": "85962",
+        "BioSample": "SAMN02603995",
+        "BioProject": "PRJNA233",
+        "Submitter": "TIGR",
+        "Date": "2001-09-18",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Excluded from RefSeq": "many frameshifted proteins",
+        "GenBank assembly accession": "GCA_000008525.1",
+        "RefSeq assembly accession": "GCF_000008525.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/525/GCF_000008525.1_ASM852v1/",
+      "state": "complete",
+      "cds_sha256": "de8129e22419ed9747360f29df84505d514da1ea4a168c7f96c109e100f2828f",
+      "selected": {
+        "dnaG": {
+          "header": "lcl|NC_000915.1_cds_WP_000601638.1_10 [gene=dnaG] [locus_tag=HP_RS00075] [protein=DNA primase] [protein_id=WP_000601638.1] [location=9911..11590] [gbkey=CDS]",
+          "length": 1680
+        },
+        "rpsI": {
+          "header": "lcl|NC_000915.1_cds_WP_001227269.1_78 [gene=rpsI] [locus_tag=HP_RS00420] [protein=30S ribosomal protein S9] [protein_id=WP_001227269.1] [location=complement(88833..89222)] [gbkey=CDS]",
+          "length": 390
+        },
+        "rplM": {
+          "header": "lcl|NC_000915.1_cds_WP_000167671.1_79 [gene=rplM] [locus_tag=HP_RS00425] [protein=50S ribosomal protein L13] [protein_id=WP_000167671.1] [location=complement(89219..89644)] [gbkey=CDS]",
+          "length": 426
+        },
+        "infC": {
+          "header": "lcl|NC_000915.1_cds_WP_000089203.1_118 [gene=infC] [locus_tag=HP_RS00625] [protein=translation initiation factor IF-3] [protein_id=WP_000089203.1] [location=136977..137588] [gbkey=CDS]",
+          "length": 612
+        },
+        "rplT": {
+          "header": "lcl|NC_000915.1_cds_WP_001264177.1_120 [gene=rplT] [locus_tag=HP_RS00635] [protein=50S ribosomal protein L20] [protein_id=WP_001264177.1] [location=137857..138207] [gbkey=CDS]",
+          "length": 351
+        },
+        "rpmA": {
+          "header": "lcl|NC_000915.1_cds_WP_000940618.1_287 [gene=rpmA] [locus_tag=HP_RS01465] [protein=50S ribosomal protein L27] [protein_id=WP_000940618.1] [location=315202..315468] [gbkey=CDS]",
+          "length": 267
+        },
+        "pyrG": {
+          "header": "lcl|NC_000915.1_cds_WP_000373222.1_336 [gene=pyrG] [locus_tag=HP_RS01710] [protein=CTP synthase (glutamine hydrolyzing)] [protein_id=WP_000373222.1] [location=complement(356450..358066)] [gbkey=CDS]",
+          "length": 1617
+        },
+        "rplS": {
+          "header": "lcl|NC_000915.1_cds_WP_000797699.1_1116 [gene=rplS] [locus_tag=HP_RS05635] [protein=50S ribosomal protein L19] [protein_id=WP_000797699.1] [location=complement(1211231..1211587)] [gbkey=CDS]",
+          "length": 357
+        },
+        "rplL": {
+          "header": "lcl|NC_000915.1_cds_WP_001018245.1_1166 [gene=rplL] [locus_tag=HP_RS05890] [protein=50S ribosomal protein L7/L12] [protein_id=WP_001018245.1] [location=complement(1277273..1277650)] [gbkey=CDS]",
+          "length": 378
+        },
+        "rplA": {
+          "header": "lcl|NC_000915.1_cds_WP_001085839.1_1168 [gene=rplA] [locus_tag=HP_RS05900] [protein=50S ribosomal protein L1] [protein_id=WP_001085839.1] [location=complement(1278299..1279003)] [gbkey=CDS]",
+          "length": 705
+        },
+        "rplK": {
+          "header": "lcl|NC_000915.1_cds_WP_001085997.1_1169 [gene=rplK] [locus_tag=HP_RS05905] [protein=50S ribosomal protein L11] [protein_id=WP_001085997.1] [location=complement(1279048..1279473)] [gbkey=CDS]",
+          "length": 426
+        },
+        "frr": {
+          "header": "lcl|NC_000915.1_cds_WP_000938332.1_1221 [gene=frr] [locus_tag=HP_RS06195] [protein=ribosome recycling factor] [protein_id=WP_000938332.1] [location=1331404..1331961] [gbkey=CDS]",
+          "length": 558
+        },
+        "rpsK": {
+          "header": "lcl|NC_000915.1_cds_WP_001129287.1_1261 [gene=rpsK] [locus_tag=HP_RS06390] [protein=30S ribosomal protein S11] [protein_id=WP_001129287.1] [location=complement(1369404..1369799)] [gbkey=CDS]",
+          "length": 396
+        },
+        "rpsM": {
+          "header": "lcl|NC_000915.1_cds_WP_000090809.1_1262 [gene=rpsM] [locus_tag=HP_RS06395] [protein=30S ribosomal protein S13] [protein_id=WP_000090809.1] [location=complement(1369822..1370184)] [gbkey=CDS]",
+          "length": 363
+        },
+        "rpsE": {
+          "header": "lcl|NC_000915.1_cds_WP_001860543.1_1268 [gene=rpsE] [locus_tag=HP_RS06425] [protein=30S ribosomal protein S5] [protein_id=WP_001860543.1] [location=complement(1373085..1373528)] [gbkey=CDS]",
+          "length": 444
+        },
+        "rplF": {
+          "header": "lcl|NC_000915.1_cds_WP_000086592.1_1270 [gene=rplF] [locus_tag=HP_RS06435] [protein=50S ribosomal protein L6] [protein_id=WP_000086592.1] [location=complement(1373913..1374449)] [gbkey=CDS]",
+          "length": 537
+        },
+        "rplE": {
+          "header": "lcl|NC_000915.1_cds_WP_000467399.1_1273 [gene=rplE] [locus_tag=HP_RS06450] [protein=50S ribosomal protein L5] [protein_id=WP_000467399.1] [location=complement(1375060..1375605)] [gbkey=CDS]",
+          "length": 546
+        },
+        "rplN": {
+          "header": "lcl|NC_000915.1_cds_WP_000616110.1_1275 [gene=rplN] [locus_tag=HP_RS06460] [protein=50S ribosomal protein L14] [protein_id=WP_000616110.1] [location=complement(1375839..1376207)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplP": {
+          "header": "lcl|NC_000915.1_cds_WP_000928961.1_1278 [gene=rplP] [locus_tag=HP_RS06475] [protein=50S ribosomal protein L16] [protein_id=WP_000928961.1] [location=complement(1376670..1377095)] [gbkey=CDS]",
+          "length": 426
+        },
+        "rpsC": {
+          "header": "lcl|NC_000915.1_cds_WP_000529962.1_1279 [gene=rpsC] [locus_tag=HP_RS06480] [protein=30S ribosomal protein S3] [protein_id=WP_000529962.1] [location=complement(1377098..1377802)] [gbkey=CDS]",
+          "length": 705
+        },
+        "rpsS": {
+          "header": "lcl|NC_000915.1_cds_WP_000091384.1_1281 [gene=rpsS] [locus_tag=HP_RS06490] [protein=30S ribosomal protein S19] [protein_id=WP_000091384.1] [location=complement(1378184..1378465)] [gbkey=CDS]",
+          "length": 282
+        },
+        "rplB": {
+          "header": "lcl|NC_000915.1_cds_WP_000985807.1_1282 [gene=rplB] [locus_tag=HP_RS06495] [protein=50S ribosomal protein L2] [protein_id=WP_000985807.1] [location=complement(1378476..1379306)] [gbkey=CDS]",
+          "length": 831
+        },
+        "rplD": {
+          "header": "lcl|NC_000915.1_cds_WP_000030195.1_1284 [gene=rplD] [locus_tag=HP_RS06505] [protein=50S ribosomal protein L4] [protein_id=WP_000030195.1] [location=complement(1379608..1380255)] [gbkey=CDS]",
+          "length": 648
+        },
+        "rplC": {
+          "header": "lcl|NC_000915.1_cds_WP_000395313.1_1285 [gene=rplC] [locus_tag=HP_RS06510] [protein=50S ribosomal protein L3] [protein_id=WP_000395313.1] [location=complement(1380290..1380865)] [gbkey=CDS]",
+          "length": 576
+        },
+        "rpsJ": {
+          "header": "lcl|NC_000915.1_cds_WP_000411561.1_1286 [gene=rpsJ] [locus_tag=HP_RS06515] [protein=30S ribosomal protein S10] [protein_id=WP_000411561.1] [location=complement(1380902..1381216)] [gbkey=CDS]",
+          "length": 315
+        },
+        "smpB": {
+          "header": "lcl|NC_000915.1_cds_WP_000766480.1_1413 [gene=smpB] [locus_tag=HP_RS07150] [protein=SsrA-binding protein] [protein_id=WP_000766480.1] [location=1515584..1516042] [gbkey=CDS]",
+          "length": 459
+        },
+        "nusA": {
+          "header": "lcl|NC_000915.1_cds_WP_000411646.1_1483 [gene=nusA] [locus_tag=HP_RS07495] [protein=transcription termination factor NusA] [protein_id=WP_000411646.1] [location=1588569..1589756] [gbkey=CDS]",
+          "length": 1188
+        },
+        "rpsB": {
+          "header": "lcl|NC_000915.1_cds_WP_000258283.1_1522 [gene=rpsB] [locus_tag=HP_RS07685] [protein=30S ribosomal protein S2] [protein_id=WP_000258283.1] [location=1635686..1636480] [gbkey=CDS]",
+          "length": 795
+        },
+        "tsf": {
+          "header": "lcl|NC_000915.1_cds_WP_000014397.1_1523 [gene=tsf] [locus_tag=HP_RS07690] [protein=translation elongation factor Ts] [protein_id=WP_000014397.1] [location=1636480..1637547] [gbkey=CDS]",
+          "length": 1068
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000009725.1",
+      "expected_name": "Synechocystis",
+      "organism": "Synechocystis sp. PCC 6803 (cyanobacteria)",
+      "metadata": {
+        "Assembly name": "ASM972v1",
+        "Organism name": "Synechocystis sp. PCC 6803 (cyanobacteria)",
+        "Infraspecific name": "strain=PCC 6803",
+        "Taxid": "1148",
+        "BioSample": "SAMD00061113",
+        "BioProject": "PRJNA60",
+        "Submitter": "Kazusa",
+        "Date": "2001-10-23",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "GenBank assembly accession": "GCA_000009725.1",
+        "RefSeq assembly accession": "GCF_000009725.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/009/725/GCF_000009725.1_ASM972v1/",
+      "state": "complete",
+      "cds_sha256": "9b063557306dcc90f648b0dd1e4d5e48249c377c40ff0e82405a1f07c443e569",
+      "selected": {
+        "nusA": {
+          "header": "lcl|NC_000911.1_cds_WP_010871324.1_123 [gene=nusA] [locus_tag=SGL_RS02470] [protein=transcription termination factor NusA] [protein_id=WP_010871324.1] [location=132483..133859] [gbkey=CDS]",
+          "length": 1377
+        },
+        "infC": {
+          "header": "lcl|NC_000911.1_cds_WP_010871520.1_328 [gene=infC] [locus_tag=SGL_RS03485] [protein=translation initiation factor IF-3] [protein_id=WP_010871520.1] [location=343026..343559] [gbkey=CDS]",
+          "length": 534
+        },
+        "rpsI": {
+          "header": "lcl|NC_000911.1_cds_WP_010871951.1_775 [gene=rpsI] [locus_tag=SGL_RS05715] [protein=30S ribosomal protein S9] [protein_id=WP_010871951.1] [location=complement(826935..827348)] [gbkey=CDS]",
+          "length": 414
+        },
+        "rplM": {
+          "header": "lcl|NC_000911.1_cds_WP_010871952.1_776 [gene=rplM] [locus_tag=SGL_RS05720] [protein=50S ribosomal protein L13] [protein_id=WP_010871952.1] [location=complement(827348..827803)] [gbkey=CDS]",
+          "length": 456
+        },
+        "rpsK": {
+          "header": "lcl|NC_000911.1_cds_WP_010871956.1_780 [gene=rpsK] [locus_tag=SGL_RS05740] [protein=30S ribosomal protein S11] [protein_id=WP_010871956.1] [location=complement(830194..830586)] [gbkey=CDS]",
+          "length": 393
+        },
+        "rpsM": {
+          "header": "lcl|NC_000911.1_cds_WP_010871957.1_781 [gene=rpsM] [locus_tag=SGL_RS05745] [protein=30S ribosomal protein S13] [protein_id=WP_010871957.1] [location=complement(830635..831018)] [gbkey=CDS]",
+          "length": 384
+        },
+        "rpsE": {
+          "header": "lcl|NC_000911.1_cds_WP_010871963.1_787 [gene=rpsE] [locus_tag=SGL_RS05770] [protein=30S ribosomal protein S5] [protein_id=WP_010871963.1] [location=complement(834333..834854)] [gbkey=CDS]",
+          "length": 522
+        },
+        "rplF": {
+          "header": "lcl|NC_000911.1_cds_WP_010871965.1_789 [gene=rplF] [locus_tag=SGL_RS05780] [protein=50S ribosomal protein L6] [protein_id=WP_010871965.1] [location=complement(835260..835799)] [gbkey=CDS]",
+          "length": 540
+        },
+        "rplE": {
+          "header": "lcl|NC_000911.1_cds_WP_014407080.1_791 [gene=rplE] [locus_tag=SGL_RS05790] [protein=50S ribosomal protein L5] [protein_id=WP_014407080.1] [location=complement(836352..836894)] [gbkey=CDS]",
+          "length": 543
+        },
+        "rplN": {
+          "header": "lcl|NC_000911.1_cds_WP_010871969.1_793 [gene=rplN] [locus_tag=SGL_RS05800] [protein=50S ribosomal protein L14] [protein_id=WP_010871969.1] [location=complement(837349..837717)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplP": {
+          "header": "lcl|NC_000911.1_cds_WP_010871972.1_796 [gene=rplP] [locus_tag=SGL_RS05815] [protein=50S ribosomal protein L16] [protein_id=WP_010871972.1] [location=complement(838218..838637)] [gbkey=CDS]",
+          "length": 420
+        },
+        "rpsC": {
+          "header": "lcl|NC_000911.1_cds_WP_010871973.1_797 [gene=rpsC] [locus_tag=SGL_RS05820] [protein=30S ribosomal protein S3] [protein_id=WP_010871973.1] [location=complement(838678..839400)] [gbkey=CDS]",
+          "length": 723
+        },
+        "rpsS": {
+          "header": "lcl|NC_000911.1_cds_WP_010871975.1_799 [gene=rpsS] [locus_tag=SGL_RS05830] [protein=30S ribosomal protein S19] [protein_id=WP_010871975.1] [location=complement(839811..840089)] [gbkey=CDS]",
+          "length": 279
+        },
+        "rplB": {
+          "header": "lcl|NC_000911.1_cds_WP_010871976.1_800 [gene=rplB] [locus_tag=SGL_RS05835] [protein=50S ribosomal protein L2] [protein_id=WP_010871976.1] [location=complement(840122..840952)] [gbkey=CDS]",
+          "length": 831
+        },
+        "rplD": {
+          "header": "lcl|NC_000911.1_cds_WP_010871978.1_802 [gene=rplD] [locus_tag=SGL_RS05845] [protein=50S ribosomal protein L4] [protein_id=WP_010871978.1] [location=complement(841300..841932)] [gbkey=CDS]",
+          "length": 633
+        },
+        "rplC": {
+          "header": "lcl|NC_000911.1_cds_WP_010871979.1_803 [gene=rplC] [locus_tag=SGL_RS05850] [protein=50S ribosomal protein L3] [protein_id=WP_010871979.1] [location=complement(841972..842613)] [gbkey=CDS]",
+          "length": 642
+        },
+        "rpoB": {
+          "header": "lcl|NC_000911.1_cds_WP_010871995.1_817 [gene=rpoB] [locus_tag=SGL_RS05930] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_010871995.1] [location=complement(857558..860866)] [gbkey=CDS]",
+          "length": 3309
+        },
+        "rplL": {
+          "header": "lcl|NC_000911.1_cds_WP_010872046.1_870 [gene=rplL] [locus_tag=SGL_RS06195] [protein=50S ribosomal protein L7/L12] [protein_id=WP_010872046.1] [location=complement(922844..923230)] [gbkey=CDS]",
+          "length": 387
+        },
+        "rplA": {
+          "header": "lcl|NC_000911.1_cds_WP_010872048.1_872 [gene=rplA] [locus_tag=SGL_RS06205] [protein=50S ribosomal protein L1] [protein_id=WP_010872048.1] [location=complement(924086..924802)] [gbkey=CDS]",
+          "length": 717
+        },
+        "rplK": {
+          "header": "lcl|NC_000911.1_cds_WP_010872049.1_873 [gene=rplK] [locus_tag=SGL_RS06210] [protein=50S ribosomal protein L11] [protein_id=WP_010872049.1] [location=complement(924889..925314)] [gbkey=CDS]",
+          "length": 426
+        },
+        "rplS": {
+          "header": "lcl|NC_000911.1_cds_WP_010872052.1_876 [gene=rplS] [locus_tag=SGL_RS06230] [protein=50S ribosomal protein L19] [protein_id=WP_010872052.1] [location=complement(926860..927228)] [gbkey=CDS]",
+          "length": 369
+        },
+        "tsf": {
+          "header": "lcl|NC_000911.1_cds_WP_010872771.1_1637 [gene=tsf] [locus_tag=SGL_RS10000] [protein=translation elongation factor Ts] [protein_id=WP_010872771.1] [location=complement(1721350..1722006)] [gbkey=CDS]",
+          "length": 657
+        },
+        "rpsB": {
+          "header": "lcl|NC_000911.1_cds_WP_010872772.1_1639 [gene=rpsB] [locus_tag=SGL_RS10005] [protein=30S ribosomal protein S2] [protein_id=WP_010872772.1] [location=complement(1722160..1722969)] [gbkey=CDS]",
+          "length": 810
+        },
+        "dnaG": {
+          "header": "lcl|NC_000911.1_cds_WP_010872852.1_1722 [gene=dnaG] [locus_tag=SGL_RS10435] [protein=DNA primase] [protein_id=WP_010872852.1] [location=complement(1816855..1818762)] [gbkey=CDS]",
+          "length": 1908
+        },
+        "pyrG": {
+          "header": "lcl|NC_000911.1_cds_WP_010872921.1_1792 [gene=pyrG] [locus_tag=SGL_RS10805] [protein=glutamine hydrolyzing CTP synthase] [protein_id=WP_010872921.1] [location=complement(1890461..1892119)] [gbkey=CDS]",
+          "length": 1659
+        },
+        "rpsJ": {
+          "header": "lcl|NC_000911.1_cds_WP_010872940.1_1815 [gene=rpsJ] [locus_tag=SGL_RS10920] [protein=30S ribosomal protein S10] [protein_id=WP_010872940.1] [location=complement(1914818..1915135)] [gbkey=CDS]",
+          "length": 318
+        },
+        "rpmA": {
+          "header": "lcl|NC_000911.1_cds_WP_010872981.1_1859 [gene=rpmA] [locus_tag=SGL_RS11130] [protein=50S ribosomal protein L27] [protein_id=WP_010872981.1] [location=1958240..1958503] [gbkey=CDS]",
+          "length": 264
+        },
+        "smpB": {
+          "header": "lcl|NC_000911.1_cds_WP_010873070.1_1950 [gene=smpB] [locus_tag=SGL_RS11585] [protein=SsrA-binding protein SmpB] [protein_id=WP_010873070.1] [location=2050948..2051412] [gbkey=CDS]",
+          "length": 465
+        },
+        "frr": {
+          "header": "lcl|NC_000911.1_cds_WP_010873180.1_2070 [gene=frr] [locus_tag=SGL_RS12170] [protein=ribosome recycling factor] [protein_id=WP_010873180.1] [location=complement(2192133..2192681)] [gbkey=CDS]",
+          "length": 549
+        },
+        "rplT": {
+          "header": "lcl|NC_000911.1_cds_WP_010873349.1_2246 [gene=rplT] [locus_tag=SGL_RS13065] [protein=50S ribosomal protein L20] [protein_id=WP_010873349.1] [location=complement(2404615..2404968)] [gbkey=CDS]",
+          "length": 354
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000008605.1",
+      "expected_name": "Treponema pallidum",
+      "organism": "Treponema pallidum subsp. pallidum str. Nichols (spirochetes)",
+      "metadata": {
+        "Assembly name": "ASM860v1",
+        "Organism name": "Treponema pallidum subsp. pallidum str. Nichols (spirochetes)",
+        "Infraspecific name": "strain=Nichols",
+        "Taxid": "243276",
+        "BioSample": "SAMN02604348",
+        "BioProject": "PRJNA5",
+        "Submitter": "US DOE Joint Genome Institute (JGI-PGF)",
+        "Date": "2001-09-18",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "GenBank assembly accession": "GCA_000008605.1",
+        "RefSeq assembly accession": "GCF_000008605.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/605/GCF_000008605.1_ASM860v1/",
+      "state": "complete",
+      "cds_sha256": "9d5dd99e47360e306915dd6a3275893a41fbfb580b6b7b248005682c68699a8a",
+      "selected": {
+        "smpB": {
+          "header": "lcl|NC_000919.1_cds_WP_010881631.1_176 [gene=smpB] [locus_tag=TP_RS00940] [protein=SsrA-binding protein] [protein_id=WP_010881631.1] [location=complement(200523..200987)] [gbkey=CDS]",
+          "length": 465
+        },
+        "rpsJ": {
+          "header": "lcl|NC_000919.1_cds_WP_010881635.1_180 [gene=rpsJ] [locus_tag=TP_RS00960] [protein=30S ribosomal protein S10] [protein_id=WP_010881635.1] [location=204641..204949] [gbkey=CDS]",
+          "length": 309
+        },
+        "rplC": {
+          "header": "lcl|NC_000919.1_cds_WP_010881636.1_181 [gene=rplC] [locus_tag=TP_RS00965] [protein=50S ribosomal protein L3] [protein_id=WP_010881636.1] [location=204996..205622] [gbkey=CDS]",
+          "length": 627
+        },
+        "rplD": {
+          "header": "lcl|NC_000919.1_cds_WP_010881637.1_182 [gene=rplD] [locus_tag=TP_RS00970] [protein=50S ribosomal protein L4] [protein_id=WP_010881637.1] [location=205636..206286] [gbkey=CDS]",
+          "length": 651
+        },
+        "rplB": {
+          "header": "lcl|NC_000919.1_cds_WP_010881639.1_184 [gene=rplB] [locus_tag=TP_RS00980] [protein=50S ribosomal protein L2] [protein_id=WP_010881639.1] [location=206613..207434] [gbkey=CDS]",
+          "length": 822
+        },
+        "rpsS": {
+          "header": "lcl|NC_000919.1_cds_WP_010881640.1_185 [gene=rpsS] [locus_tag=TP_RS00985] [protein=30S ribosomal protein S19] [protein_id=WP_010881640.1] [location=207444..207731] [gbkey=CDS]",
+          "length": 288
+        },
+        "rpsC": {
+          "header": "lcl|NC_000919.1_cds_WP_010881642.1_187 [gene=rpsC] [locus_tag=TP_RS00995] [protein=30S ribosomal protein S3] [protein_id=WP_010881642.1] [location=208098..208841] [gbkey=CDS]",
+          "length": 744
+        },
+        "rplP": {
+          "header": "lcl|NC_000919.1_cds_WP_010881643.1_188 [gene=rplP] [locus_tag=TP_RS01000] [protein=50S ribosomal protein L16] [protein_id=WP_010881643.1] [location=208845..209264] [gbkey=CDS]",
+          "length": 420
+        },
+        "rplN": {
+          "header": "lcl|NC_000919.1_cds_WP_010881646.1_191 [gene=rplN] [locus_tag=TP_RS01015] [protein=50S ribosomal protein L14] [protein_id=WP_010881646.1] [location=209779..210147] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplF": {
+          "header": "lcl|NC_000919.1_cds_WP_010881651.1_196 [gene=rplF] [locus_tag=TP_RS01035] [protein=50S ribosomal protein L6] [protein_id=WP_010881651.1] [location=211645..212184] [gbkey=CDS]",
+          "length": 540
+        },
+        "rpsE": {
+          "header": "lcl|NC_000919.1_cds_WP_010881653.1_198 [gene=rpsE] [locus_tag=TP_RS01045] [protein=30S ribosomal protein S5] [protein_id=WP_010881653.1] [location=212564..213082] [gbkey=CDS]",
+          "length": 519
+        },
+        "rpsM": {
+          "header": "lcl|NC_000919.1_cds_WP_010881658.1_203 [gene=rpsM] [locus_tag=TP_RS01065] [protein=30S ribosomal protein S13] [protein_id=WP_010881658.1] [location=215225..215590] [gbkey=CDS]",
+          "length": 366
+        },
+        "rpsK": {
+          "header": "lcl|NC_000919.1_cds_WP_010881659.1_204 [gene=rpsK] [locus_tag=TP_RS01070] [protein=30S ribosomal protein S11] [protein_id=WP_010881659.1] [location=215608..215988] [gbkey=CDS]",
+          "length": 381
+        },
+        "rplK": {
+          "header": "lcl|NC_000919.1_cds_WP_010881685.1_228 [gene=rplK] [locus_tag=TP_RS01220] [protein=50S ribosomal protein L11] [protein_id=WP_010881685.1] [location=243163..243603] [gbkey=CDS]",
+          "length": 441
+        },
+        "rplA": {
+          "header": "lcl|NC_000919.1_cds_WP_010881686.1_229 [gene=rplA] [locus_tag=TP_RS01225] [protein=50S ribosomal protein L1] [protein_id=WP_010881686.1] [location=243600..244280] [gbkey=CDS]",
+          "length": 681
+        },
+        "rplL": {
+          "header": "lcl|NC_000919.1_cds_WP_010881688.1_231 [gene=rplL] [locus_tag=TP_RS01235] [protein=50S ribosomal protein L7/L12] [protein_id=WP_010881688.1] [location=244933..245322] [gbkey=CDS]",
+          "length": 390
+        },
+        "rpoB": {
+          "header": "lcl|NC_000919.1_cds_WP_010881689.1_232 [gene=rpoB] [locus_tag=TP_RS01240] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_010881689.1] [location=245585..249121] [gbkey=CDS]",
+          "length": 3537
+        },
+        "dnaG": {
+          "header": "lcl|NC_000919.1_cds_WP_010881941.1_477 [gene=dnaG] [locus_tag=TP_RS02450] [protein=DNA primase] [protein_id=WP_010881941.1] [location=526077..527894] [gbkey=CDS]",
+          "length": 1818
+        },
+        "frr": {
+          "header": "lcl|NC_000919.1_cds_WP_010882050.1_588 [gene=frr] [locus_tag=TP_RS03050] [protein=ribosome recycling factor] [protein_id=WP_010882050.1] [location=complement(655599..656150)] [gbkey=CDS]",
+          "length": 552
+        },
+        "rpsB": {
+          "header": "lcl|NC_000919.1_cds_WP_010882052.1_590 [gene=rpsB] [locus_tag=TP_RS03060] [protein=30S ribosomal protein S2] [protein_id=WP_010882052.1] [location=complement(657217..658092)] [gbkey=CDS]",
+          "length": 876
+        },
+        "rpmA": {
+          "header": "lcl|NC_000919.1_cds_WP_010882188.1_721 [gene=rpmA] [locus_tag=TP_RS03760] [protein=50S ribosomal protein L27] [protein_id=WP_010882188.1] [location=complement(808013..808276)] [gbkey=CDS]",
+          "length": 264
+        },
+        "rplT": {
+          "header": "lcl|NC_000919.1_cds_WP_010882292.1_822 [gene=rplT] [locus_tag=TP_RS04260] [protein=50S ribosomal protein L20] [protein_id=WP_010882292.1] [location=complement(919085..919453)] [gbkey=CDS]",
+          "length": 369
+        },
+        "infC": {
+          "header": "lcl|NC_000919.1_cds_WP_010882294.1_824 [gene=infC] [locus_tag=TP_RS04270] [protein=translation initiation factor IF-3] [protein_id=WP_010882294.1] [location=complement(919739..920278)] [gbkey=CDS]",
+          "length": 540
+        },
+        "nusA": {
+          "header": "lcl|NC_000919.1_cds_WP_010882335.1_862 [gene=nusA] [locus_tag=TP_RS04470] [protein=transcription termination factor NusA] [protein_id=WP_010882335.1] [location=complement(970473..971930)] [gbkey=CDS]",
+          "length": 1458
+        },
+        "rplS": {
+          "header": "lcl|NC_000919.1_cds_WP_010882352.1_878 [gene=rplS] [locus_tag=TP_RS04540] [protein=50S ribosomal protein L19] [protein_id=WP_010882352.1] [location=988615..988986] [gbkey=CDS]",
+          "length": 372
+        },
+        "rpsI": {
+          "header": "lcl|NC_000919.1_cds_WP_010882468.1_991 [gene=rpsI] [locus_tag=TP_RS05140] [protein=30S ribosomal protein S9] [protein_id=WP_010882468.1] [location=complement(1117080..1117469)] [gbkey=CDS]",
+          "length": 390
+        },
+        "rplM": {
+          "header": "lcl|NC_000919.1_cds_WP_010882469.1_992 [gene=rplM] [locus_tag=TP_RS05145] [protein=50S ribosomal protein L13] [protein_id=WP_010882469.1] [location=complement(1117485..1117913)] [gbkey=CDS]",
+          "length": 429
+        }
+      },
+      "multiple": {},
+      "rejected": {
+        "ambiguous_or_nontriplet_CDS": 2
+      }
+    },
+    {
+      "accession": "GCF_000196115.1",
+      "expected_name": "Rhodopirellula baltica",
+      "organism": "Rhodopirellula baltica SH 1 (planctomycetes)",
+      "metadata": {
+        "Assembly name": "ASM19611v1",
+        "Organism name": "Rhodopirellula baltica SH 1 (planctomycetes)",
+        "Infraspecific name": "strain=1",
+        "Taxid": "243090",
+        "BioSample": "SAMEA3138332",
+        "BioProject": "PRJNA413",
+        "Submitter": "Max-Plank-Institute",
+        "Date": "2003-07-07",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000196115.1",
+        "RefSeq assembly accession": "GCF_000196115.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/196/115/GCF_000196115.1_ASM19611v1/",
+      "state": "complete",
+      "cds_sha256": "69ba4cffb214f5178471cc00cfca2b4f4f2c0d832b0547551189adfc0193c4c8",
+      "selected": {
+        "frr": {
+          "header": "lcl|NC_005027.1_cds_WP_007339966.1_1421 [gene=frr] [locus_tag=RB_RS07665] [protein=ribosome recycling factor] [protein_id=WP_007339966.1] [location=2008807..2009367] [gbkey=CDS]",
+          "length": 561
+        },
+        "smpB": {
+          "header": "lcl|NC_005027.1_cds_WP_011120141.1_1807 [gene=smpB] [locus_tag=RB_RS09720] [protein=SsrA-binding protein SmpB] [protein_id=WP_011120141.1] [location=complement(2495722..2496354)] [gbkey=CDS]",
+          "length": 633
+        },
+        "rpoB": {
+          "header": "lcl|NC_005027.1_cds_WP_007340662.1_2039 [gene=rpoB] [locus_tag=RB_RS10905] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_007340662.1] [location=2794993..2798715] [gbkey=CDS]",
+          "length": 3723
+        },
+        "nusA": {
+          "header": "lcl|NC_005027.1_cds_WP_011120487.1_2076 [gene=nusA] [locus_tag=RB_RS11095] [protein=transcription termination factor NusA] [protein_id=WP_011120487.1] [location=complement(2851099..2852595)] [gbkey=CDS]",
+          "length": 1497
+        },
+        "dnaG": {
+          "header": "lcl|NC_005027.1_cds_WP_011120867.1_2415 [gene=dnaG] [locus_tag=RB_RS12875] [protein=DNA primase] [protein_id=WP_011120867.1] [location=3329190..3331400] [gbkey=CDS]",
+          "length": 2211
+        },
+        "rpmA": {
+          "header": "lcl|NC_005027.1_cds_WP_007327901.1_2602 [gene=rpmA] [locus_tag=RB_RS13855] [protein=50S ribosomal protein L27] [protein_id=WP_007327901.1] [location=complement(3599617..3599862)] [gbkey=CDS]",
+          "length": 246
+        },
+        "rplT": {
+          "header": "lcl|NC_005027.1_cds_WP_007332030.1_2735 [gene=rplT] [locus_tag=RB_RS14520] [protein=50S ribosomal protein L20] [protein_id=WP_007332030.1] [location=complement(3779262..3779618)] [gbkey=CDS]",
+          "length": 357
+        },
+        "rpsJ": {
+          "header": "lcl|NC_005027.1_cds_WP_007326795.1_3009 [gene=rpsJ] [locus_tag=RB_RS15965] [protein=30S ribosomal protein S10] [protein_id=WP_007326795.1] [location=4192031..4192357] [gbkey=CDS]",
+          "length": 327
+        },
+        "rplC": {
+          "header": "lcl|NC_005027.1_cds_WP_011121602.1_3010 [gene=rplC] [locus_tag=RB_RS15970] [protein=50S ribosomal protein L3] [protein_id=WP_011121602.1] [location=4192692..4193378] [gbkey=CDS]",
+          "length": 687
+        },
+        "rplD": {
+          "header": "lcl|NC_005027.1_cds_WP_007326797.1_3011 [gene=rplD] [locus_tag=RB_RS15975] [protein=50S ribosomal protein L4] [protein_id=WP_007326797.1] [location=4193390..4194058] [gbkey=CDS]",
+          "length": 669
+        },
+        "rplB": {
+          "header": "lcl|NC_005027.1_cds_WP_011121603.1_3013 [gene=rplB] [locus_tag=RB_RS15985] [protein=50S ribosomal protein L2] [protein_id=WP_011121603.1] [location=4194481..4195341] [gbkey=CDS]",
+          "length": 861
+        },
+        "rpsS": {
+          "header": "lcl|NC_005027.1_cds_WP_007326800.1_3014 [gene=rpsS] [locus_tag=RB_RS15990] [protein=30S ribosomal protein S19] [protein_id=WP_007326800.1] [location=4195376..4195645] [gbkey=CDS]",
+          "length": 270
+        },
+        "rpsC": {
+          "header": "lcl|NC_005027.1_cds_WP_007326802.1_3016 [gene=rpsC] [locus_tag=RB_RS16000] [protein=30S ribosomal protein S3] [protein_id=WP_007326802.1] [location=4196161..4196871] [gbkey=CDS]",
+          "length": 711
+        },
+        "rplP": {
+          "header": "lcl|NC_005027.1_cds_WP_261340135.1_3017 [gene=rplP] [locus_tag=RB_RS16005] [protein=50S ribosomal protein L16] [protein_id=WP_261340135.1] [location=4196819..4197226] [gbkey=CDS]",
+          "length": 408
+        },
+        "rplN": {
+          "header": "lcl|NC_005027.1_cds_WP_007326806.1_3020 [gene=rplN] [locus_tag=RB_RS16020] [protein=50S ribosomal protein L14] [protein_id=WP_007326806.1] [location=4198081..4198449] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplE": {
+          "header": "lcl|NC_005027.1_cds_WP_007326808.1_3022 [gene=rplE] [locus_tag=RB_RS16030] [protein=50S ribosomal protein L5] [protein_id=WP_007326808.1] [location=4198944..4199525] [gbkey=CDS]",
+          "length": 582
+        },
+        "rplF": {
+          "header": "lcl|NC_005027.1_cds_WP_011121609.1_3025 [gene=rplF] [locus_tag=RB_RS16045] [protein=50S ribosomal protein L6] [protein_id=WP_011121609.1] [location=4200306..4200851] [gbkey=CDS]",
+          "length": 546
+        },
+        "rpsE": {
+          "header": "lcl|NC_005027.1_cds_WP_007326813.1_3027 [gene=rpsE] [locus_tag=RB_RS16055] [protein=30S ribosomal protein S5] [protein_id=WP_007326813.1] [location=4201351..4201884] [gbkey=CDS]",
+          "length": 534
+        },
+        "rplK": {
+          "header": "lcl|NC_005027.1_cds_WP_007324993.1_3043 [gene=rplK] [locus_tag=RB_RS16160] [protein=50S ribosomal protein L11] [protein_id=WP_007324993.1] [location=4220226..4220651] [gbkey=CDS]",
+          "length": 426
+        },
+        "rpsI": {
+          "header": "lcl|NC_005027.1_cds_WP_011122781.1_4079 [gene=rpsI] [locus_tag=RB_RS21630] [protein=30S ribosomal protein S9] [protein_id=WP_011122781.1] [location=complement(5677848..5678261)] [gbkey=CDS]",
+          "length": 414
+        },
+        "rplM": {
+          "header": "lcl|NC_005027.1_cds_WP_007328021.1_4080 [gene=rplM] [locus_tag=RB_RS21635] [protein=50S ribosomal protein L13] [protein_id=WP_007328021.1] [location=complement(5678304..5678738)] [gbkey=CDS]",
+          "length": 435
+        },
+        "rpsB": {
+          "header": "lcl|NC_005027.1_cds_WP_011122857.1_4146 [gene=rpsB] [locus_tag=RB_RS21995] [protein=30S ribosomal protein S2] [protein_id=WP_011122857.1] [location=5773547..5774329] [gbkey=CDS]",
+          "length": 783
+        },
+        "tsf": {
+          "header": "lcl|NC_005027.1_cds_WP_007325915.1_4147 [gene=tsf] [locus_tag=RB_RS22000] [protein=translation elongation factor Ts] [protein_id=WP_007325915.1] [location=5774380..5775360] [gbkey=CDS]",
+          "length": 981
+        },
+        "pyrG": {
+          "header": "lcl|NC_005027.1_cds_WP_007326169.1_4711 [gene=pyrG] [locus_tag=RB_RS25070] [protein=CTP synthase] [protein_id=WP_007326169.1] [location=complement(6507444..6509099)] [gbkey=CDS]",
+          "length": 1656
+        },
+        "infC": {
+          "header": "lcl|NC_005027.1_cds_WP_007329878.1_4766 [gene=infC] [locus_tag=RB_RS25340] [protein=translation initiation factor IF-3] [protein_id=WP_007329878.1] [location=complement(6577129..6577659)] [gbkey=CDS]",
+          "length": 531
+        },
+        "rpsM": {
+          "header": "lcl|NC_005027.1_cds_WP_007328402.1_4945 [gene=rpsM] [locus_tag=RB_RS26290] [protein=30S ribosomal protein S13] [protein_id=WP_007328402.1] [location=6796916..6797287] [gbkey=CDS]",
+          "length": 372
+        },
+        "rpsK": {
+          "header": "lcl|NC_005027.1_cds_WP_007328401.1_4946 [gene=rpsK] [locus_tag=RB_RS26295] [protein=30S ribosomal protein S11] [protein_id=WP_007328401.1] [location=6797354..6797737] [gbkey=CDS]",
+          "length": 384
+        },
+        "rplS": {
+          "header": "lcl|NC_005027.1_cds_WP_007329361.1_5017 [gene=rplS] [locus_tag=RB_RS26670] [protein=50S ribosomal protein L19] [protein_id=WP_007329361.1] [location=complement(6916205..6916558)] [gbkey=CDS]",
+          "length": 354
+        },
+        "rplA": {
+          "header": "lcl|NC_005027.1_cds_WP_007324457.1_5024 [gene=rplA] [locus_tag=RB_RS26705] [protein=50S ribosomal protein L1] [protein_id=WP_007324457.1] [location=6921934..6922611] [gbkey=CDS]",
+          "length": 678
+        },
+        "rplL": {
+          "header": "lcl|NC_005027.1_cds_WP_007324459.1_5026 [gene=rplL] [locus_tag=RB_RS26715] [protein=50S ribosomal protein L7/L12] [protein_id=WP_007324459.1] [location=6923407..6923823] [gbkey=CDS]",
+          "length": 417
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000196675.1",
+      "expected_name": "Anaerolinea thermophila",
+      "organism": "Pseudonocardia dioxanivorans CB1190 (high G+C Gram-positive bacteria)",
+      "metadata": {
+        "Assembly name": "ASM19667v1",
+        "Organism name": "Pseudonocardia dioxanivorans CB1190 (high G+C Gram-positive bacteria)",
+        "Infraspecific name": "strain=CB1190",
+        "Taxid": "675635",
+        "BioSample": "SAMN00713596",
+        "BioProject": "PRJNA40557",
+        "Submitter": "US DOE Joint Genome Institute",
+        "Date": "2011-03-28",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Assembly method": "Newbler v. 2.3",
+        "Genome coverage": "30x",
+        "Sequencing technology": "454, Illumina",
+        "GenBank assembly accession": "GCA_000196675.1",
+        "RefSeq assembly accession": "GCF_000196675.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/196/675/GCF_000196675.1_ASM19667v1/",
+      "state": "unavailable",
+      "reason": "Unexpected organism name: Pseudonocardia dioxanivorans CB1190 (high G+C Gram-positive bacteria)"
+    },
+    {
+      "accession": "GCF_000018865.1",
+      "expected_name": "Chloroflexus aurantiacus",
+      "organism": "Chloroflexus aurantiacus J-10-fl (GNS bacteria)",
+      "metadata": {
+        "Assembly name": "ASM1886v1",
+        "Organism name": "Chloroflexus aurantiacus J-10-fl (GNS bacteria)",
+        "Infraspecific name": "strain=J-10-fl",
+        "Taxid": "324602",
+        "BioSample": "SAMN02598539",
+        "BioProject": "PRJNA59",
+        "Submitter": "US DOE Joint Genome Institute",
+        "Date": "2007-12-20",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000018865.1",
+        "RefSeq assembly accession": "GCF_000018865.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/018/865/GCF_000018865.1_ASM1886v1/",
+      "state": "complete",
+      "cds_sha256": "beb43669346ec5e43b063fe74765e87581972c12d1003abfa6e2bf6f9c9990b3",
+      "selected": {
+        "infC": {
+          "header": "lcl|NC_010175.1_cds_WP_012256288.1_395 [gene=infC] [locus_tag=CAUR_RS01950] [protein=translation initiation factor IF-3] [protein_id=WP_012256288.1] [location=484035..484862] [gbkey=CDS]",
+          "length": 828
+        },
+        "rplT": {
+          "header": "lcl|NC_010175.1_cds_WP_012256290.1_397 [gene=rplT] [locus_tag=CAUR_RS01960] [protein=50S ribosomal protein L20] [protein_id=WP_012256290.1] [location=485273..485632] [gbkey=CDS]",
+          "length": 360
+        },
+        "rpoB": {
+          "header": "lcl|NC_010175.1_cds_WP_012256763.1_910 [gene=rpoB] [locus_tag=CAUR_RS04575] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_012256763.1] [location=complement(1203702..1207385)] [gbkey=CDS]",
+          "length": 3684
+        },
+        "rplS": {
+          "header": "lcl|NC_010175.1_cds_WP_012257535.1_1740 [gene=rplS] [locus_tag=CAUR_RS08735] [protein=50S ribosomal protein L19] [protein_id=WP_012257535.1] [location=complement(2286936..2287286)] [gbkey=CDS]",
+          "length": 351
+        },
+        "rplK": {
+          "header": "lcl|NC_010175.1_cds_WP_012258050.1_2274 [gene=rplK] [locus_tag=CAUR_RS11425] [protein=50S ribosomal protein L11] [protein_id=WP_012258050.1] [location=2980613..2981038] [gbkey=CDS]",
+          "length": 426
+        },
+        "rplA": {
+          "header": "lcl|NC_010175.1_cds_WP_012258051.1_2275 [gene=rplA] [locus_tag=CAUR_RS11430] [protein=50S ribosomal protein L1] [protein_id=WP_012258051.1] [location=2981097..2981810] [gbkey=CDS]",
+          "length": 714
+        },
+        "rplL": {
+          "header": "lcl|NC_010175.1_cds_WP_012258053.1_2277 [gene=rplL] [locus_tag=CAUR_RS11440] [protein=50S ribosomal protein L7/L12] [protein_id=WP_012258053.1] [location=2982639..2983037] [gbkey=CDS]",
+          "length": 399
+        },
+        "rpmA": {
+          "header": "lcl|NC_010175.1_cds_WP_012258180.1_2414 [gene=rpmA] [locus_tag=CAUR_RS12160] [protein=50S ribosomal protein L27] [protein_id=WP_012258180.1] [location=complement(3143143..3143418)] [gbkey=CDS]",
+          "length": 276
+        },
+        "rpsJ": {
+          "header": "lcl|NC_010175.1_cds_WP_012258230.1_2467 [gene=rpsJ] [locus_tag=CAUR_RS12420] [protein=30S ribosomal protein S10] [protein_id=WP_012258230.1] [location=3212208..3212516] [gbkey=CDS]",
+          "length": 309
+        },
+        "rplC": {
+          "header": "lcl|NC_010175.1_cds_WP_012258231.1_2468 [gene=rplC] [locus_tag=CAUR_RS12425] [protein=50S ribosomal protein L3] [protein_id=WP_012258231.1] [location=3212627..3213259] [gbkey=CDS]",
+          "length": 633
+        },
+        "rplD": {
+          "header": "lcl|NC_010175.1_cds_WP_012258232.1_2469 [gene=rplD] [locus_tag=CAUR_RS12430] [protein=50S ribosomal protein L4] [protein_id=WP_012258232.1] [location=3213272..3213940] [gbkey=CDS]",
+          "length": 669
+        },
+        "rplB": {
+          "header": "lcl|NC_010175.1_cds_WP_012258234.1_2471 [gene=rplB] [locus_tag=CAUR_RS12440] [protein=50S ribosomal protein L2] [protein_id=WP_012258234.1] [location=3214303..3215127] [gbkey=CDS]",
+          "length": 825
+        },
+        "rpsS": {
+          "header": "lcl|NC_010175.1_cds_WP_015909214.1_2472 [gene=rpsS] [locus_tag=CAUR_RS12445] [protein=30S ribosomal protein S19] [protein_id=WP_015909214.1] [location=3215361..3215648] [gbkey=CDS]",
+          "length": 288
+        },
+        "rpsC": {
+          "header": "lcl|NC_010175.1_cds_WP_012258237.1_2474 [gene=rpsC] [locus_tag=CAUR_RS12455] [protein=30S ribosomal protein S3] [protein_id=WP_012258237.1] [location=3216097..3216828] [gbkey=CDS]",
+          "length": 732
+        },
+        "rplP": {
+          "header": "lcl|NC_010175.1_cds_WP_012258238.1_2475 [gene=rplP] [locus_tag=CAUR_RS12460] [protein=50S ribosomal protein L16] [protein_id=WP_012258238.1] [location=3216815..3217270] [gbkey=CDS]",
+          "length": 456
+        },
+        "rplN": {
+          "header": "lcl|NC_010175.1_cds_WP_012258241.1_2478 [gene=rplN] [locus_tag=CAUR_RS12475] [protein=50S ribosomal protein L14] [protein_id=WP_012258241.1] [location=3217754..3218122] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplE": {
+          "header": "lcl|NC_010175.1_cds_WP_012258243.1_2480 [gene=rplE] [locus_tag=CAUR_RS12485] [protein=50S ribosomal protein L5] [protein_id=WP_012258243.1] [location=3218509..3219051] [gbkey=CDS]",
+          "length": 543
+        },
+        "rplF": {
+          "header": "lcl|NC_010175.1_cds_WP_012258246.1_2483 [gene=rplF] [locus_tag=CAUR_RS12500] [protein=50S ribosomal protein L6] [protein_id=WP_012258246.1] [location=3219769..3220332] [gbkey=CDS]",
+          "length": 564
+        },
+        "rpsE": {
+          "header": "lcl|NC_010175.1_cds_WP_012258248.1_2485 [gene=rpsE] [locus_tag=CAUR_RS12510] [protein=30S ribosomal protein S5] [protein_id=WP_012258248.1] [location=3220815..3221351] [gbkey=CDS]",
+          "length": 537
+        },
+        "rpsM": {
+          "header": "lcl|NC_010175.1_cds_WP_012258255.1_2492 [gene=rpsM] [locus_tag=CAUR_RS12545] [protein=30S ribosomal protein S13] [protein_id=WP_012258255.1] [location=3224776..3225159] [gbkey=CDS]",
+          "length": 384
+        },
+        "rpsK": {
+          "header": "lcl|NC_010175.1_cds_WP_012258256.1_2493 [gene=rpsK] [locus_tag=CAUR_RS12550] [protein=30S ribosomal protein S11] [protein_id=WP_012258256.1] [location=3225180..3225590] [gbkey=CDS]",
+          "length": 411
+        },
+        "rplM": {
+          "header": "lcl|NC_010175.1_cds_WP_012258261.1_2498 [gene=rplM] [locus_tag=CAUR_RS12575] [protein=50S ribosomal protein L13] [protein_id=WP_012258261.1] [location=3228613..3229047] [gbkey=CDS]",
+          "length": 435
+        },
+        "rpsI": {
+          "header": "lcl|NC_010175.1_cds_WP_012258262.1_2499 [gene=rpsI] [locus_tag=CAUR_RS12580] [protein=30S ribosomal protein S9] [protein_id=WP_012258262.1] [location=3229138..3229536] [gbkey=CDS]",
+          "length": 399
+        },
+        "dnaG": {
+          "header": "lcl|NC_010175.1_cds_WP_012258766.1_3034 [gene=dnaG] [locus_tag=CAUR_RS15320] [protein=DNA primase] [protein_id=WP_012258766.1] [location=complement(3911291..3913258)] [gbkey=CDS]",
+          "length": 1968
+        },
+        "nusA": {
+          "header": "lcl|NC_010175.1_cds_WP_012258863.1_3133 [gene=nusA] [locus_tag=CAUR_RS15855] [protein=transcription termination factor NusA] [protein_id=WP_012258863.1] [location=4052752..4054080] [gbkey=CDS]",
+          "length": 1329
+        },
+        "smpB": {
+          "header": "lcl|NC_010175.1_cds_WP_012259157.1_3445 [gene=smpB] [locus_tag=CAUR_RS17400] [protein=SsrA-binding protein SmpB] [protein_id=WP_012259157.1] [location=complement(4444768..4445250)] [gbkey=CDS]",
+          "length": 483
+        },
+        "rpsB": {
+          "header": "lcl|NC_010175.1_cds_WP_012259402.1_3702 [gene=rpsB] [locus_tag=CAUR_RS18715] [protein=30S ribosomal protein S2] [protein_id=WP_012259402.1] [location=4782218..4782934] [gbkey=CDS]",
+          "length": 717
+        },
+        "tsf": {
+          "header": "lcl|NC_010175.1_cds_WP_015909444.1_3703 [gene=tsf] [locus_tag=CAUR_RS18720] [protein=translation elongation factor Ts] [protein_id=WP_015909444.1] [location=4783107..4783634] [gbkey=CDS]",
+          "length": 528
+        },
+        "frr": {
+          "header": "lcl|NC_010175.1_cds_WP_012259405.1_3705 [gene=frr] [locus_tag=CAUR_RS18730] [protein=ribosome recycling factor] [protein_id=WP_012259405.1] [location=4784441..4784998] [gbkey=CDS]",
+          "length": 558
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000007325.1",
+      "expected_name": "Fusobacterium nucleatum",
+      "organism": "Fusobacterium nucleatum subsp. nucleatum ATCC 25586 (fusobacteria)",
+      "metadata": {
+        "Assembly name": "ASM732v1",
+        "Organism name": "Fusobacterium nucleatum subsp. nucleatum ATCC 25586 (fusobacteria)",
+        "Infraspecific name": "strain=ATCC 25586",
+        "Taxid": "190304",
+        "BioSample": "SAMN02603417",
+        "BioProject": "PRJNA295",
+        "Submitter": "Integrated Genomics",
+        "Date": "2002-03-25",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "GenBank assembly accession": "GCA_000007325.1",
+        "RefSeq assembly accession": "GCF_000007325.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/007/325/GCF_000007325.1_ASM732v1/",
+      "state": "complete",
+      "cds_sha256": "e53142a29bda33add42ce24619dfd28e6b13b442313b65dd8dc55a30f5604467",
+      "selected": {
+        "rpsB": {
+          "header": "lcl|NC_003454.1_cds_WP_005904120.1_112 [gene=rpsB] [locus_tag=FN_RS00615] [protein=30S ribosomal protein S2] [protein_id=WP_005904120.1] [location=128036..128779] [gbkey=CDS]",
+          "length": 744
+        },
+        "tsf": {
+          "header": "lcl|NC_003454.1_cds_WP_011015713.1_113 [gene=tsf] [locus_tag=FN_RS00620] [protein=translation elongation factor Ts] [protein_id=WP_011015713.1] [location=128822..129715] [gbkey=CDS]",
+          "length": 894
+        },
+        "frr": {
+          "header": "lcl|NC_003454.1_cds_WP_005904126.1_115 [gene=frr] [locus_tag=FN_RS00630] [protein=ribosome recycling factor] [protein_id=WP_005904126.1] [location=130534..131106] [gbkey=CDS]",
+          "length": 573
+        },
+        "rpsE": {
+          "header": "lcl|NC_003454.1_cds_WP_011015714.1_119 [gene=rpsE] [locus_tag=FN_RS00650] [protein=30S ribosomal protein S5] [protein_id=WP_011015714.1] [location=complement(133152..133646)] [gbkey=CDS]",
+          "length": 495
+        },
+        "rplF": {
+          "header": "lcl|NC_003454.1_cds_WP_005904134.1_121 [gene=rplF] [locus_tag=FN_RS00660] [protein=50S ribosomal protein L6] [protein_id=WP_005904134.1] [location=complement(134065..134598)] [gbkey=CDS]",
+          "length": 534
+        },
+        "rplE": {
+          "header": "lcl|NC_003454.1_cds_WP_005892302.1_124 [gene=rplE] [locus_tag=FN_RS00675] [protein=50S ribosomal protein L5] [protein_id=WP_005892302.1] [location=complement(135358..135909)] [gbkey=CDS]",
+          "length": 552
+        },
+        "rplN": {
+          "header": "lcl|NC_003454.1_cds_WP_005904136.1_126 [gene=rplN] [locus_tag=FN_RS00685] [protein=50S ribosomal protein L14] [protein_id=WP_005904136.1] [location=complement(136294..136662)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplP": {
+          "header": "lcl|NC_003454.1_cds_WP_005904138.1_129 [gene=rplP] [locus_tag=FN_RS00700] [protein=50S ribosomal protein L16] [protein_id=WP_005904138.1] [location=complement(137160..137591)] [gbkey=CDS]",
+          "length": 432
+        },
+        "rpsC": {
+          "header": "lcl|NC_003454.1_cds_WP_005892367.1_130 [gene=rpsC] [locus_tag=FN_RS00705] [protein=30S ribosomal protein S3] [protein_id=WP_005892367.1] [location=complement(137594..138253)] [gbkey=CDS]",
+          "length": 660
+        },
+        "rpsS": {
+          "header": "lcl|NC_003454.1_cds_WP_005897301.1_132 [gene=rpsS] [locus_tag=FN_RS00715] [protein=30S ribosomal protein S19] [protein_id=WP_005897301.1] [location=complement(138642..138917)] [gbkey=CDS]",
+          "length": 276
+        },
+        "rplB": {
+          "header": "lcl|NC_003454.1_cds_WP_005904139.1_133 [gene=rplB] [locus_tag=FN_RS00720] [protein=50S ribosomal protein L2] [protein_id=WP_005904139.1] [location=complement(138942..139772)] [gbkey=CDS]",
+          "length": 831
+        },
+        "rplD": {
+          "header": "lcl|NC_003454.1_cds_WP_005904141.1_135 [gene=rplD] [locus_tag=FN_RS00730] [protein=50S ribosomal protein L4] [protein_id=WP_005904141.1] [location=complement(140107..140736)] [gbkey=CDS]",
+          "length": 630
+        },
+        "rplC": {
+          "header": "lcl|NC_003454.1_cds_WP_011015720.1_136 [gene=rplC] [locus_tag=FN_RS00735] [protein=50S ribosomal protein L3] [protein_id=WP_011015720.1] [location=complement(140756..141391)] [gbkey=CDS]",
+          "length": 636
+        },
+        "rpsJ": {
+          "header": "lcl|NC_003454.1_cds_WP_005897308.1_137 [gene=rpsJ] [locus_tag=FN_RS00740] [protein=30S ribosomal protein S10] [protein_id=WP_005897308.1] [location=complement(141539..141850)] [gbkey=CDS]",
+          "length": 312
+        },
+        "nusA": {
+          "header": "lcl|NC_003454.1_cds_WP_005903346.1_474 [gene=nusA] [locus_tag=FN_RS02550] [protein=transcription termination factor NusA] [protein_id=WP_005903346.1] [location=complement(525162..526235)] [gbkey=CDS]",
+          "length": 1074
+        },
+        "rpoB": {
+          "header": "lcl|NC_003454.1_cds_WP_011015993.1_483 [gene=rpoB] [locus_tag=FN_RS02620] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_011015993.1] [location=complement(542907..546461)] [gbkey=CDS]",
+          "length": 3555
+        },
+        "rplL": {
+          "header": "lcl|NC_003454.1_cds_WP_005889295.1_484 [gene=rplL] [locus_tag=FN_RS02625] [protein=50S ribosomal protein L7/L12] [protein_id=WP_005889295.1] [location=complement(546859..547227)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplA": {
+          "header": "lcl|NC_003454.1_cds_WP_011015994.1_486 [gene=rplA] [locus_tag=FN_RS02635] [protein=50S ribosomal protein L1] [protein_id=WP_011015994.1] [location=complement(547940..548647)] [gbkey=CDS]",
+          "length": 708
+        },
+        "rplK": {
+          "header": "lcl|NC_003454.1_cds_WP_005894933.1_487 [gene=rplK] [locus_tag=FN_RS02640] [protein=50S ribosomal protein L11] [protein_id=WP_005894933.1] [location=complement(548708..549133)] [gbkey=CDS]",
+          "length": 426
+        },
+        "rplT": {
+          "header": "lcl|NC_003454.1_cds_WP_005901611.1_872 [gene=rplT] [locus_tag=FN_RS04620] [protein=50S ribosomal protein L20] [protein_id=WP_005901611.1] [location=complement(961014..961364)] [gbkey=CDS]",
+          "length": 351
+        },
+        "infC": {
+          "header": "lcl|NC_003454.1_cds_WP_005901608.1_874 [gene=infC] [locus_tag=FN_RS04630] [protein=translation initiation factor IF-3] [protein_id=WP_005901608.1] [location=complement(961673..962239)] [gbkey=CDS]",
+          "length": 567
+        },
+        "rplM": {
+          "header": "lcl|NC_003454.1_cds_WP_005901604.1_876 [gene=rplM] [locus_tag=FN_RS04640] [protein=50S ribosomal protein L13] [protein_id=WP_005901604.1] [location=964273..964707] [gbkey=CDS]",
+          "length": 435
+        },
+        "rpsI": {
+          "header": "lcl|NC_003454.1_cds_WP_005901602.1_877 [gene=rpsI] [locus_tag=FN_RS04645] [protein=30S ribosomal protein S9] [protein_id=WP_005901602.1] [location=964723..965124] [gbkey=CDS]",
+          "length": 402
+        },
+        "rplS": {
+          "header": "lcl|NC_003454.1_cds_WP_005898626.1_974 [gene=rplS] [locus_tag=FN_RS05135] [protein=50S ribosomal protein L19] [protein_id=WP_005898626.1] [location=1071501..1071851] [gbkey=CDS]",
+          "length": 351
+        },
+        "smpB": {
+          "header": "lcl|NC_003454.1_cds_WP_011016522.1_1140 [gene=smpB] [locus_tag=FN_RS06005] [protein=SsrA-binding protein] [protein_id=WP_011016522.1] [location=1264401..1264847] [gbkey=CDS]",
+          "length": 447
+        },
+        "rpmA": {
+          "header": "lcl|NC_003454.1_cds_WP_005902873.1_1645 [gene=rpmA] [locus_tag=FN_RS08530] [protein=50S ribosomal protein L27] [protein_id=WP_005902873.1] [location=1761029..1761313] [gbkey=CDS]",
+          "length": 285
+        },
+        "rpsK": {
+          "header": "lcl|NC_003454.1_cds_WP_005903915.1_1807 [gene=rpsK] [locus_tag=FN_RS09340] [protein=30S ribosomal protein S11] [protein_id=WP_005903915.1] [location=complement(1943373..1943762)] [gbkey=CDS]",
+          "length": 390
+        },
+        "rpsM": {
+          "header": "lcl|NC_003454.1_cds_WP_005903912.1_1808 [gene=rpsM] [locus_tag=FN_RS09345] [protein=30S ribosomal protein S13] [protein_id=WP_005903912.1] [location=complement(1943808..1944164)] [gbkey=CDS]",
+          "length": 357
+        },
+        "dnaG": {
+          "header": "lcl|NC_003454.1_cds_WP_011017064.1_1839 [gene=dnaG] [locus_tag=FN_RS09505] [protein=DNA primase] [protein_id=WP_011017064.1] [location=complement(1972476..1974287)] [gbkey=CDS]",
+          "length": 1812
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000027325.1",
+      "expected_name": "Mycoplasma genitalium",
+      "organism": "Mycoplasmoides genitalium G37 (bacteria)",
+      "metadata": {
+        "Assembly name": "ASM2732v1",
+        "Organism name": "Mycoplasmoides genitalium G37 (bacteria)",
+        "Infraspecific name": "strain=G-37",
+        "Taxid": "243273",
+        "BioSample": "SAMN02603983",
+        "BioProject": "PRJNA97",
+        "Submitter": "TIGR",
+        "Date": "2006-01-09",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "GenBank assembly accession": "GCA_000027325.1",
+        "RefSeq assembly accession": "GCF_000027325.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/027/325/GCF_000027325.1_ASM2732v1/",
+      "state": "unavailable",
+      "reason": "Unexpected organism name: Mycoplasmoides genitalium G37 (bacteria)"
+    },
+    {
+      "accession": "GCF_000203835.1",
+      "expected_name": "Streptomyces coelicolor",
+      "organism": "Streptomyces coelicolor A3(2) (high G+C Gram-positive bacteria)",
+      "metadata": {
+        "Assembly name": "ASM20383v1",
+        "Organism name": "Streptomyces coelicolor A3(2) (high G+C Gram-positive bacteria)",
+        "Infraspecific name": "strain=A3(2)",
+        "Taxid": "100226",
+        "BioSample": "SAMEA1705940",
+        "BioProject": "PRJNA242",
+        "Submitter": "Sanger Institute",
+        "Date": "2003-05-06",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "GenBank assembly accession": "GCA_000203835.1",
+        "RefSeq assembly accession": "GCF_000203835.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/203/835/GCF_000203835.1_ASM20383v1/",
+      "state": "complete",
+      "cds_sha256": "3d6d7e7aefa46be7c5ed888db594386fd87bdbea4dd9d06770a6094d3bd6df0b",
+      "selected": {
+        "rplT": {
+          "header": "lcl|NC_003888.3_cds_WP_003977226.1_1579 [gene=rplT] [locus_tag=SC_RS10005] [protein=50S ribosomal protein L20] [protein_id=WP_003977226.1] [location=complement(1710331..1710714)] [gbkey=CDS]",
+          "length": 384
+        },
+        "infC": {
+          "header": "lcl|NC_003888.3_cds_WP_011027874.1_1581 [gene=infC] [locus_tag=SC_RS10015] [protein=translation initiation factor IF-3] [protein_id=WP_011027874.1] [location=complement(1711121..1711774)] [gbkey=CDS]",
+          "length": 654
+        },
+        "dnaG": {
+          "header": "lcl|NC_003888.3_cds_WP_003976336.1_2445 [gene=dnaG] [locus_tag=SC_RS14390] [protein=DNA primase] [protein_id=WP_003976336.1] [location=complement(2656131..2658056)] [gbkey=CDS]",
+          "length": 1926
+        },
+        "rpmA": {
+          "header": "lcl|NC_003888.3_cds_WP_003976205.1_2572 [gene=rpmA] [locus_tag=SC_RS15035] [protein=50S ribosomal protein L27] [protein_id=WP_003976205.1] [location=complement(2812358..2812612)] [gbkey=CDS]",
+          "length": 255
+        },
+        "smpB": {
+          "header": "lcl|NC_003888.3_cds_WP_003975846.1_2942 [gene=smpB] [locus_tag=SC_RS16935] [protein=SsrA-binding protein SmpB] [protein_id=WP_003975846.1] [location=complement(3227050..3227529)] [gbkey=CDS]",
+          "length": 480
+        },
+        "rplK": {
+          "header": "lcl|NC_003888.3_cds_WP_003974315.1_4601 [gene=rplK] [locus_tag=SC_RS25420] [protein=50S ribosomal protein L11] [protein_id=WP_003974315.1] [location=5072851..5073285] [gbkey=CDS]",
+          "length": 435
+        },
+        "rplA": {
+          "header": "lcl|NC_003888.3_cds_WP_003974314.1_4602 [gene=rplA] [locus_tag=SC_RS25425] [protein=50S ribosomal protein L1] [protein_id=WP_003974314.1] [location=5073369..5074094] [gbkey=CDS]",
+          "length": 726
+        },
+        "rplL": {
+          "header": "lcl|NC_003888.3_cds_WP_003974310.1_4606 [gene=rplL] [locus_tag=SC_RS25445] [protein=50S ribosomal protein L7/L12] [protein_id=WP_003974310.1] [location=5077088..5077471] [gbkey=CDS]",
+          "length": 384
+        },
+        "rpoB": {
+          "header": "lcl|NC_003888.3_cds_WP_011029792.1_4607 [gene=rpoB] [locus_tag=SC_RS25450] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_011029792.1] [location=5078061..5081546] [gbkey=CDS]",
+          "length": 3486
+        },
+        "rpsJ": {
+          "header": "lcl|NC_003888.3_cds_WP_003948644.1_4650 [gene=rpsJ] [locus_tag=SC_RS25665] [protein=30S ribosomal protein S10] [protein_id=WP_003948644.1] [location=5127609..5127917] [gbkey=CDS]",
+          "length": 309
+        },
+        "rplC": {
+          "header": "lcl|NC_003888.3_cds_WP_003974267.1_4651 [gene=rplC] [locus_tag=SC_RS25670] [protein=50S ribosomal protein L3] [protein_id=WP_003974267.1] [location=5127934..5128578] [gbkey=CDS]",
+          "length": 645
+        },
+        "rplD": {
+          "header": "lcl|NC_003888.3_cds_WP_003974266.1_4652 [gene=rplD] [locus_tag=SC_RS25675] [protein=50S ribosomal protein L4] [protein_id=WP_003974266.1] [location=5128587..5129246] [gbkey=CDS]",
+          "length": 660
+        },
+        "rplB": {
+          "header": "lcl|NC_003888.3_cds_WP_003974264.1_4654 [gene=rplB] [locus_tag=SC_RS25685] [protein=50S ribosomal protein L2] [protein_id=WP_003974264.1] [location=5129706..5130542] [gbkey=CDS]",
+          "length": 837
+        },
+        "rpsS": {
+          "header": "lcl|NC_003888.3_cds_WP_003974263.1_4655 [gene=rpsS] [locus_tag=SC_RS25690] [protein=30S ribosomal protein S19] [protein_id=WP_003974263.1] [location=5130555..5130836] [gbkey=CDS]",
+          "length": 282
+        },
+        "rpsC": {
+          "header": "lcl|NC_003888.3_cds_WP_003974261.1_4657 [gene=rpsC] [locus_tag=SC_RS25700] [protein=30S ribosomal protein S3] [protein_id=WP_003974261.1] [location=5131226..5132059] [gbkey=CDS]",
+          "length": 834
+        },
+        "rplP": {
+          "header": "lcl|NC_003888.3_cds_WP_003974260.1_4658 [gene=rplP] [locus_tag=SC_RS25705] [protein=50S ribosomal protein L16] [protein_id=WP_003974260.1] [location=5132065..5132484] [gbkey=CDS]",
+          "length": 420
+        },
+        "rplN": {
+          "header": "lcl|NC_003888.3_cds_WP_003974257.1_4661 [gene=rplN] [locus_tag=SC_RS25720] [protein=50S ribosomal protein L14] [protein_id=WP_003974257.1] [location=5133103..5133471] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplE": {
+          "header": "lcl|NC_003888.3_cds_WP_003974255.1_4663 [gene=rplE] [locus_tag=SC_RS25730] [protein=50S ribosomal protein L5] [protein_id=WP_003974255.1] [location=5133797..5134354] [gbkey=CDS]",
+          "length": 558
+        },
+        "rplF": {
+          "header": "lcl|NC_003888.3_cds_WP_003974253.1_4666 [gene=rplF] [locus_tag=SC_RS25745] [protein=50S ribosomal protein L6] [protein_id=WP_003974253.1] [location=5135180..5135719] [gbkey=CDS]",
+          "length": 540
+        },
+        "rpsE": {
+          "header": "lcl|NC_003888.3_cds_WP_003974251.1_4668 [gene=rpsE] [locus_tag=SC_RS25755] [protein=30S ribosomal protein S5] [protein_id=WP_003974251.1] [location=5136150..5136755] [gbkey=CDS]",
+          "length": 606
+        },
+        "rpsM": {
+          "header": "lcl|NC_003888.3_cds_WP_003974244.1_4676 [gene=rpsM] [locus_tag=SC_RS25795] [protein=30S ribosomal protein S13] [protein_id=WP_003974244.1] [location=5141343..5141723] [gbkey=CDS]",
+          "length": 381
+        },
+        "rpsK": {
+          "header": "lcl|NC_003888.3_cds_WP_003948617.1_4677 [gene=rpsK] [locus_tag=SC_RS25800] [protein=30S ribosomal protein S11] [protein_id=WP_003948617.1] [location=5141791..5142195] [gbkey=CDS]",
+          "length": 405
+        },
+        "rplM": {
+          "header": "lcl|NC_003888.3_cds_WP_003974239.1_4683 [gene=rplM] [locus_tag=SC_RS25830] [protein=50S ribosomal protein L13] [protein_id=WP_003974239.1] [location=5147451..5147894] [gbkey=CDS]",
+          "length": 444
+        },
+        "rpsI": {
+          "header": "lcl|NC_003888.3_cds_WP_003974238.1_4684 [gene=rpsI] [locus_tag=SC_RS25835] [protein=30S ribosomal protein S9] [protein_id=WP_003974238.1] [location=5147937..5148449] [gbkey=CDS]",
+          "length": 513
+        },
+        "rplS": {
+          "header": "lcl|NC_003888.3_cds_WP_003973398.1_5549 [gene=rplS] [locus_tag=SC_RS30195] [protein=50S ribosomal protein L19] [protein_id=WP_003973398.1] [location=6099500..6099850] [gbkey=CDS]",
+          "length": 351
+        },
+        "rpsB": {
+          "header": "lcl|NC_003888.3_cds_WP_011030348.1_5579 [gene=rpsB] [locus_tag=SC_RS30345] [protein=30S ribosomal protein S2] [protein_id=WP_011030348.1] [location=6123494..6124426] [gbkey=CDS]",
+          "length": 933
+        },
+        "tsf": {
+          "header": "lcl|NC_003888.3_cds_WP_003973385.1_5580 [gene=tsf] [locus_tag=SC_RS30350] [protein=translation elongation factor Ts] [protein_id=WP_003973385.1] [location=6124521..6125357] [gbkey=CDS]",
+          "length": 837
+        },
+        "frr": {
+          "header": "lcl|NC_003888.3_cds_WP_003973383.1_5582 [gene=frr] [locus_tag=SC_RS30360] [protein=ribosome recycling factor] [protein_id=WP_003973383.1] [location=6126503..6127060] [gbkey=CDS]",
+          "length": 558
+        },
+        "nusA": {
+          "header": "lcl|NC_003888.3_cds_WP_011030401.1_5657 [gene=nusA] [locus_tag=SC_RS30735] [protein=transcription termination factor NusA] [protein_id=WP_011030401.1] [location=6214874..6215896] [gbkey=CDS]",
+          "length": 1023
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000021485.1",
+      "expected_name": "Acidithiobacillus ferrooxidans",
+      "organism": "Acidithiobacillus ferrooxidans ATCC 23270 (proteobacteria)",
+      "metadata": {
+        "Assembly name": "ASM2148v1",
+        "Organism name": "Acidithiobacillus ferrooxidans ATCC 23270 (proteobacteria)",
+        "Infraspecific name": "strain=ATCC 23270",
+        "Taxid": "243159",
+        "BioSample": "SAMN02603974",
+        "BioProject": "PRJNA53",
+        "Submitter": "TIGR",
+        "Date": "2008-12-19",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000021485.1",
+        "RefSeq assembly accession": "GCF_000021485.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/021/485/GCF_000021485.1_ASM2148v1/",
+      "state": "complete",
+      "cds_sha256": "0526fd8c11402807235b78b959da007c52fbd66a5bb3025606c9dd8f376443da",
+      "selected": {
+        "smpB": {
+          "header": "lcl|NC_011761.1_cds_WP_012536059.1_264 [gene=smpB] [locus_tag=AFE_RS01310] [db_xref=GeneID:65279659] [protein=SsrA-binding protein SmpB] [protein_id=WP_012536059.1] [location=complement(249876..250337)] [gbkey=CDS]",
+          "length": 462
+        },
+        "rpmA": {
+          "header": "lcl|NC_011761.1_cds_WP_009565803.1_271 [gene=rpmA] [locus_tag=AFE_RS01345] [db_xref=GeneID:65279666] [protein=50S ribosomal protein L27] [protein_id=WP_009565803.1] [location=complement(255320..255580)] [gbkey=CDS]",
+          "length": 261
+        },
+        "rplK": {
+          "header": "lcl|NC_011761.1_cds_WP_012536080.1_296 [gene=rplK] [locus_tag=AFE_RS01490] [db_xref=GeneID:65279695] [protein=50S ribosomal protein L11] [protein_id=WP_012536080.1] [location=277651..278079] [gbkey=CDS]",
+          "length": 429
+        },
+        "rplA": {
+          "header": "lcl|NC_011761.1_cds_WP_012536081.1_297 [gene=rplA] [locus_tag=AFE_RS01495] [db_xref=GeneID:65279696] [protein=50S ribosomal protein L1] [protein_id=WP_012536081.1] [location=278083..278775] [gbkey=CDS]",
+          "length": 693
+        },
+        "rplL": {
+          "header": "lcl|NC_011761.1_cds_WP_009568779.1_299 [gene=rplL] [locus_tag=AFE_RS01505] [db_xref=GeneID:65279698] [protein=50S ribosomal protein L7/L12] [protein_id=WP_009568779.1] [location=279470..279856] [gbkey=CDS]",
+          "length": 387
+        },
+        "rpoB": {
+          "header": "lcl|NC_011761.1_cds_WP_012536082.1_300 [gene=rpoB] [locus_tag=AFE_RS01510] [db_xref=GeneID:65279699] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_012536082.1] [location=279980..284068] [gbkey=CDS]",
+          "length": 4089
+        },
+        "rpsJ": {
+          "header": "lcl|NC_011761.1_cds_WP_012536086.1_306 [gene=rpsJ] [locus_tag=AFE_RS01540] [db_xref=GeneID:65279705] [protein=30S ribosomal protein S10] [protein_id=WP_012536086.1] [location=292577..292885] [gbkey=CDS]",
+          "length": 309
+        },
+        "rplC": {
+          "header": "lcl|NC_011761.1_cds_WP_009565431.1_307 [gene=rplC] [locus_tag=AFE_RS01545] [db_xref=GeneID:65279706] [protein=50S ribosomal protein L3] [protein_id=WP_009565431.1] [location=292903..293535] [gbkey=CDS]",
+          "length": 633
+        },
+        "rplD": {
+          "header": "lcl|NC_011761.1_cds_WP_009565432.1_308 [gene=rplD] [locus_tag=AFE_RS01550] [db_xref=GeneID:65279707] [protein=50S ribosomal protein L4] [protein_id=WP_009565432.1] [location=293546..294163] [gbkey=CDS]",
+          "length": 618
+        },
+        "rplB": {
+          "header": "lcl|NC_011761.1_cds_WP_009565434.1_310 [gene=rplB] [locus_tag=AFE_RS01560] [db_xref=GeneID:65279709] [protein=50S ribosomal protein L2] [protein_id=WP_009565434.1] [location=294470..295294] [gbkey=CDS]",
+          "length": 825
+        },
+        "rpsS": {
+          "header": "lcl|NC_011761.1_cds_WP_009565435.1_311 [gene=rpsS] [locus_tag=AFE_RS01565] [db_xref=GeneID:65279710] [protein=30S ribosomal protein S19] [protein_id=WP_009565435.1] [location=295313..295588] [gbkey=CDS]",
+          "length": 276
+        },
+        "rpsC": {
+          "header": "lcl|NC_011761.1_cds_WP_009565437.1_313 [gene=rpsC] [locus_tag=AFE_RS01575] [db_xref=GeneID:65279712] [protein=30S ribosomal protein S3] [protein_id=WP_009565437.1] [location=295943..296605] [gbkey=CDS]",
+          "length": 663
+        },
+        "rplP": {
+          "header": "lcl|NC_011761.1_cds_WP_012536088.1_314 [gene=rplP] [locus_tag=AFE_RS01580] [db_xref=GeneID:65279713] [protein=50S ribosomal protein L16] [protein_id=WP_012536088.1] [location=296618..297034] [gbkey=CDS]",
+          "length": 417
+        },
+        "rplN": {
+          "header": "lcl|NC_011761.1_cds_WP_012536089.1_317 [gene=rplN] [locus_tag=AFE_RS01595] [db_xref=GeneID:65279716] [protein=50S ribosomal protein L14] [protein_id=WP_012536089.1] [location=297497..297865] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplE": {
+          "header": "lcl|NC_011761.1_cds_WP_012536090.1_319 [gene=rplE] [locus_tag=AFE_RS01605] [db_xref=GeneID:65279718] [protein=50S ribosomal protein L5] [protein_id=WP_012536090.1] [location=298210..298752] [gbkey=CDS]",
+          "length": 543
+        },
+        "rplF": {
+          "header": "lcl|NC_011761.1_cds_WP_012536092.1_322 [gene=rplF] [locus_tag=AFE_RS01615] [db_xref=GeneID:65279720] [protein=50S ribosomal protein L6] [protein_id=WP_012536092.1] [location=299370..299894] [gbkey=CDS]",
+          "length": 525
+        },
+        "rpsE": {
+          "header": "lcl|NC_011761.1_cds_WP_012536093.1_324 [gene=rpsE] [locus_tag=AFE_RS01625] [db_xref=GeneID:65279722] [protein=30S ribosomal protein S5] [protein_id=WP_012536093.1] [location=300279..300809] [gbkey=CDS]",
+          "length": 531
+        },
+        "rpsM": {
+          "header": "lcl|NC_011761.1_cds_WP_009568280.1_331 [gene=rpsM] [locus_tag=AFE_RS01655] [db_xref=GeneID:65279728] [protein=30S ribosomal protein S13] [protein_id=WP_009568280.1] [location=303816..304172] [gbkey=CDS]",
+          "length": 357
+        },
+        "rpsK": {
+          "header": "lcl|NC_011761.1_cds_WP_009568279.1_332 [gene=rpsK] [locus_tag=AFE_RS01660] [db_xref=GeneID:65279729] [protein=30S ribosomal protein S11] [protein_id=WP_009568279.1] [location=304190..304585] [gbkey=CDS]",
+          "length": 396
+        },
+        "nusA": {
+          "header": "lcl|NC_011761.1_cds_WP_009567337.1_365 [gene=nusA] [locus_tag=AFE_RS01850] [db_xref=GeneID:65279766] [protein=transcription termination factor NusA] [protein_id=WP_009567337.1] [location=338898..340379] [gbkey=CDS]",
+          "length": 1482
+        },
+        "rpsB": {
+          "header": "lcl|NC_011761.1_cds_WP_009564727.1_1306 [gene=rpsB] [locus_tag=AFE_RS06740] [db_xref=GeneID:65280665] [protein=30S ribosomal protein S2] [protein_id=WP_009564727.1] [location=1246246..1246998] [gbkey=CDS]",
+          "length": 753
+        },
+        "tsf": {
+          "header": "lcl|NC_011761.1_cds_WP_012536522.1_1307 [gene=tsf] [locus_tag=AFE_RS06745] [db_xref=GeneID:65280666] [protein=translation elongation factor Ts] [protein_id=WP_012536522.1] [location=1247026..1247904] [gbkey=CDS]",
+          "length": 879
+        },
+        "frr": {
+          "header": "lcl|NC_011761.1_cds_WP_012536523.1_1309 [gene=frr] [locus_tag=AFE_RS06755] [db_xref=GeneID:65280668] [protein=ribosome recycling factor] [protein_id=WP_012536523.1] [location=1248627..1249187] [gbkey=CDS]",
+          "length": 561
+        },
+        "dnaG": {
+          "header": "lcl|NC_011761.1_cds_WP_012537130.1_2109 [gene=dnaG] [locus_tag=AFE_RS10730] [db_xref=GeneID:65281430] [protein=DNA primase] [protein_id=WP_012537130.1] [location=complement(2082858..2084609)] [gbkey=CDS]",
+          "length": 1752
+        },
+        "rplT": {
+          "header": "lcl|NC_011761.1_cds_WP_012537291.1_2359 [gene=rplT] [locus_tag=AFE_RS11970] [db_xref=GeneID:65281661] [protein=50S ribosomal protein L20] [protein_id=WP_012537291.1] [location=complement(2319316..2319675)] [gbkey=CDS]",
+          "length": 360
+        },
+        "infC": {
+          "header": "lcl|NC_011761.1_cds_WP_012537293.1_2361 [gene=infC] [locus_tag=AFE_RS11980] [db_xref=GeneID:65281663] [protein=translation initiation factor IF-3] [protein_id=WP_012537293.1] [location=complement(2319901..2320401)] [gbkey=CDS]",
+          "length": 501
+        },
+        "rplS": {
+          "header": "lcl|NC_011761.1_cds_WP_009564594.1_2584 [gene=rplS] [locus_tag=AFE_RS13100] [db_xref=GeneID:65281879] [protein=50S ribosomal protein L19] [protein_id=WP_009564594.1] [location=complement(2538390..2538734)] [gbkey=CDS]",
+          "length": 345
+        },
+        "rpsI": {
+          "header": "lcl|NC_011761.1_cds_WP_009567384.1_2795 [gene=rpsI] [locus_tag=AFE_RS14095] [db_xref=GeneID:65282073] [protein=30S ribosomal protein S9] [protein_id=WP_009567384.1] [location=complement(2762940..2763326)] [gbkey=CDS]",
+          "length": 387
+        },
+        "rplM": {
+          "header": "lcl|NC_011761.1_cds_WP_009567386.1_2796 [gene=rplM] [locus_tag=AFE_RS14100] [db_xref=GeneID:65282074] [protein=50S ribosomal protein L13] [protein_id=WP_009567386.1] [location=complement(2763339..2763767)] [gbkey=CDS]",
+          "length": 429
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000196175.1",
+      "expected_name": "Bdellovibrio bacteriovorus",
+      "organism": "Bdellovibrio bacteriovorus HD100 (bacteria)",
+      "metadata": {
+        "Assembly name": "ASM19617v1",
+        "Organism name": "Bdellovibrio bacteriovorus HD100 (bacteria)",
+        "Infraspecific name": "strain=HD100",
+        "Taxid": "264462",
+        "BioSample": "SAMEA3138335",
+        "BioProject": "PRJNA9637",
+        "Submitter": "Max-Planck-Institute",
+        "Date": "2004-02-10",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "RefSeq category": "Reference Genome",
+        "GenBank assembly accession": "GCA_000196175.1",
+        "RefSeq assembly accession": "GCF_000196175.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/196/175/GCF_000196175.1_ASM19617v1/",
+      "state": "complete",
+      "cds_sha256": "5b7ffd1812d00c618b0f876fd2e2e8ad30048cad10e6ed734f3cc0c19b82cef9",
+      "selected": {
+        "dnaG": {
+          "header": "lcl|NC_005363.1_cds_WP_011162841.1_217 [gene=dnaG] [locus_tag=BD_RS01105] [db_xref=GeneID:93011376] [protein=DNA primase] [protein_id=WP_011162841.1] [location=226127..227995] [gbkey=CDS]",
+          "length": 1869
+        },
+        "rplM": {
+          "header": "lcl|NC_005363.1_cds_WP_011163074.1_448 [gene=rplM] [locus_tag=BD_RS02260] [db_xref=GeneID:93011602] [protein=50S ribosomal protein L13] [protein_id=WP_011163074.1] [location=460244..460684] [gbkey=CDS]",
+          "length": 441
+        },
+        "rpsI": {
+          "header": "lcl|NC_005363.1_cds_WP_011163075.1_449 [gene=rpsI] [locus_tag=BD_RS02265] [db_xref=GeneID:93011603] [protein=30S ribosomal protein S9] [protein_id=WP_011163075.1] [location=460698..461096] [gbkey=CDS]",
+          "length": 399
+        },
+        "smpB": {
+          "header": "lcl|NC_005363.1_cds_WP_011163203.1_577 [gene=smpB] [locus_tag=BD_RS02910] [db_xref=GeneID:93011730] [protein=SsrA-binding protein SmpB] [protein_id=WP_011163203.1] [location=594398..594856] [gbkey=CDS]",
+          "length": 459
+        },
+        "nusA": {
+          "header": "lcl|NC_005363.1_cds_WP_011164028.1_1390 [gene=nusA] [locus_tag=BD_RS07025] [db_xref=GeneID:93012543] [protein=transcription termination factor NusA] [protein_id=WP_011164028.1] [location=1470368..1471756] [gbkey=CDS]",
+          "length": 1389
+        },
+        "infC": {
+          "header": "lcl|NC_005363.1_cds_WP_038448920.1_1457 [gene=infC] [locus_tag=BD_RS07365] [db_xref=GeneID:93012609] [protein=translation initiation factor IF-3] [protein_id=WP_038448920.1] [location=1549687..1550283] [gbkey=CDS]",
+          "length": 597
+        },
+        "rplT": {
+          "header": "lcl|NC_005363.1_cds_WP_011164103.1_1463 [gene=rplT] [locus_tag=BD_RS07395] [db_xref=GeneID:93012615] [protein=50S ribosomal protein L20] [protein_id=WP_011164103.1] [location=1562592..1562939] [gbkey=CDS]",
+          "length": 348
+        },
+        "rplS": {
+          "header": "lcl|NC_005363.1_cds_WP_011164560.1_1911 [gene=rplS] [locus_tag=BD_RS09665] [db_xref=GeneID:93013059] [protein=50S ribosomal protein L19] [protein_id=WP_011164560.1] [location=complement(2026452..2026823)] [gbkey=CDS]",
+          "length": 372
+        },
+        "rpsK": {
+          "header": "lcl|NC_005363.1_cds_WP_011165330.1_2678 [gene=rpsK] [locus_tag=BD_RS13515] [db_xref=GeneID:93013817] [protein=30S ribosomal protein S11] [protein_id=WP_011165330.1] [location=complement(2862111..2862503)] [gbkey=CDS]",
+          "length": 393
+        },
+        "rpsM": {
+          "header": "lcl|NC_005363.1_cds_WP_011165331.1_2679 [gene=rpsM] [locus_tag=BD_RS13520] [db_xref=GeneID:93013818] [protein=30S ribosomal protein S13] [protein_id=WP_011165331.1] [location=complement(2862518..2862892)] [gbkey=CDS]",
+          "length": 375
+        },
+        "rpsE": {
+          "header": "lcl|NC_005363.1_cds_WP_011165337.1_2685 [gene=rpsE] [locus_tag=BD_RS13545] [db_xref=GeneID:93013823] [protein=30S ribosomal protein S5] [protein_id=WP_011165337.1] [location=complement(2865748..2866206)] [gbkey=CDS]",
+          "length": 459
+        },
+        "rplF": {
+          "header": "lcl|NC_005363.1_cds_WP_011165339.1_2687 [gene=rplF] [locus_tag=BD_RS13555] [db_xref=GeneID:93013825] [protein=50S ribosomal protein L6] [protein_id=WP_011165339.1] [location=complement(2866595..2867137)] [gbkey=CDS]",
+          "length": 543
+        },
+        "rplE": {
+          "header": "lcl|NC_005363.1_cds_WP_011165341.1_2690 [gene=rplE] [locus_tag=BD_RS13570] [db_xref=GeneID:93013828] [protein=50S ribosomal protein L5] [protein_id=WP_011165341.1] [location=complement(2867861..2868400)] [gbkey=CDS]",
+          "length": 540
+        },
+        "rplN": {
+          "header": "lcl|NC_005363.1_cds_WP_011165342.1_2691 [gene=rplN] [locus_tag=BD_RS13575] [db_xref=GeneID:93013829] [protein=50S ribosomal protein L14] [protein_id=WP_011165342.1] [location=complement(2868411..2868779)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplP": {
+          "header": "lcl|NC_005363.1_cds_WP_011165345.1_2694 [gene=rplP] [locus_tag=BD_RS13590] [db_xref=GeneID:93013832] [protein=50S ribosomal protein L16] [protein_id=WP_011165345.1] [location=complement(2869264..2869671)] [gbkey=CDS]",
+          "length": 408
+        },
+        "rpsC": {
+          "header": "lcl|NC_005363.1_cds_WP_011165346.1_2695 [gene=rpsC] [locus_tag=BD_RS13595] [db_xref=GeneID:93013833] [protein=30S ribosomal protein S3] [protein_id=WP_011165346.1] [location=complement(2869658..2870323)] [gbkey=CDS]",
+          "length": 666
+        },
+        "rpsS": {
+          "header": "lcl|NC_005363.1_cds_WP_011165348.1_2697 [gene=rpsS] [locus_tag=BD_RS13605] [db_xref=GeneID:93013835] [protein=30S ribosomal protein S19] [protein_id=WP_011165348.1] [location=complement(2870671..2870958)] [gbkey=CDS]",
+          "length": 288
+        },
+        "rplB": {
+          "header": "lcl|NC_005363.1_cds_WP_011165349.1_2698 [gene=rplB] [locus_tag=BD_RS13610] [db_xref=GeneID:93013836] [protein=50S ribosomal protein L2] [protein_id=WP_011165349.1] [location=complement(2870968..2871786)] [gbkey=CDS]",
+          "length": 819
+        },
+        "rplD": {
+          "header": "lcl|NC_005363.1_cds_WP_011165351.1_2700 [gene=rplD] [locus_tag=BD_RS13620] [db_xref=GeneID:93013838] [protein=50S ribosomal protein L4] [protein_id=WP_011165351.1] [location=complement(2872067..2872696)] [gbkey=CDS]",
+          "length": 630
+        },
+        "rplC": {
+          "header": "lcl|NC_005363.1_cds_WP_011165352.1_2701 [gene=rplC] [locus_tag=BD_RS13625] [db_xref=GeneID:93013839] [protein=50S ribosomal protein L3] [protein_id=WP_011165352.1] [location=complement(2872698..2873360)] [gbkey=CDS]",
+          "length": 663
+        },
+        "rpsJ": {
+          "header": "lcl|NC_005363.1_cds_WP_011165353.1_2702 [gene=rpsJ] [locus_tag=BD_RS13630] [db_xref=GeneID:93013840] [protein=30S ribosomal protein S10] [protein_id=WP_011165353.1] [location=complement(2873370..2873687)] [gbkey=CDS]",
+          "length": 318
+        },
+        "rpoB": {
+          "header": "lcl|NC_005363.1_cds_WP_048349775.1_2707 [gene=rpoB] [locus_tag=BD_RS13655] [db_xref=GeneID:93013845] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_048349775.1] [location=complement(2881208..2885446)] [gbkey=CDS]",
+          "length": 4239
+        },
+        "rplL": {
+          "header": "lcl|NC_005363.1_cds_WP_011165361.1_2709 [gene=rplL] [locus_tag=BD_RS13665] [db_xref=GeneID:93013847] [protein=50S ribosomal protein L7/L12] [protein_id=WP_011165361.1] [location=complement(2886814..2887182)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplA": {
+          "header": "lcl|NC_005363.1_cds_WP_011165363.1_2711 [gene=rplA] [locus_tag=BD_RS13675] [db_xref=GeneID:93013849] [protein=50S ribosomal protein L1] [protein_id=WP_011165363.1] [location=complement(2888031..2888735)] [gbkey=CDS]",
+          "length": 705
+        },
+        "rplK": {
+          "header": "lcl|NC_005363.1_cds_WP_038448239.1_2712 [gene=rplK] [locus_tag=BD_RS13680] [db_xref=GeneID:93013850] [protein=50S ribosomal protein L11] [protein_id=WP_038448239.1] [location=complement(2888748..2889170)] [gbkey=CDS]",
+          "length": 423
+        },
+        "rpsB": {
+          "header": "lcl|NC_005363.1_cds_WP_269147472.1_3428 [gene=rpsB] [locus_tag=BD_RS17285] [db_xref=GeneID:93014555] [protein=30S ribosomal protein S2] [protein_id=WP_269147472.1] [location=3654755..3655681] [gbkey=CDS]",
+          "length": 927
+        },
+        "tsf": {
+          "header": "lcl|NC_005363.1_cds_WP_011166085.1_3429 [gene=tsf] [locus_tag=BD_RS17290] [db_xref=GeneID:93014556] [protein=translation elongation factor Ts] [protein_id=WP_011166085.1] [location=3655803..3656729] [gbkey=CDS]",
+          "length": 927
+        },
+        "frr": {
+          "header": "lcl|NC_005363.1_cds_WP_011166087.1_3431 [gene=frr] [locus_tag=BD_RS17300] [db_xref=GeneID:93014558] [protein=ribosome recycling factor] [protein_id=WP_011166087.1] [location=3657458..3658018] [gbkey=CDS]",
+          "length": 561
+        },
+        "rpmA": {
+          "header": "lcl|NC_005363.1_cds_WP_011166148.1_3491 [gene=rpmA] [locus_tag=BD_RS17610] [db_xref=GeneID:93014617] [protein=50S ribosomal protein L27] [protein_id=WP_011166148.1] [location=complement(3712971..3713231)] [gbkey=CDS]",
+          "length": 261
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000195755.1",
+      "expected_name": "Desulfovibrio vulgaris",
+      "organism": "Nitratidesulfovibrio vulgaris str. Hildenborough (bacteria)",
+      "metadata": {
+        "Assembly name": "ASM19575v1",
+        "Organism name": "Nitratidesulfovibrio vulgaris str. Hildenborough (bacteria)",
+        "Infraspecific name": "strain=Hildenborough",
+        "Taxid": "882",
+        "BioSample": "SAMN02603973",
+        "BioProject": "PRJNA51",
+        "Submitter": "TIGR",
+        "Date": "2004-04-21",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "Relation to type material": "assembly from type material",
+        "GenBank assembly accession": "GCA_000195755.1",
+        "RefSeq assembly accession": "GCF_000195755.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/195/755/GCF_000195755.1_ASM19575v1/",
+      "state": "complete",
+      "cds_sha256": "72642c8cdb20626d66045d48f9fd94cbee572db188d3b43fced3ebe239ecded0",
+      "selected": {
+        "nusA": {
+          "header": "lcl|NC_002937.3_cds_WP_010937816.1_476 [gene=nusA] [locus_tag=DVU_RS02470] [protein=transcription termination factor NusA] [protein_id=WP_010937816.1] [location=complement(583521..584807)] [gbkey=CDS]",
+          "length": 1287
+        },
+        "smpB": {
+          "header": "lcl|NC_002937.3_cds_WP_010938129.1_761 [gene=smpB] [locus_tag=DVU_RS03915] [protein=SsrA-binding protein SmpB] [protein_id=WP_010938129.1] [location=complement(918623..919087)] [gbkey=CDS]",
+          "length": 465
+        },
+        "rplS": {
+          "header": "lcl|NC_002937.3_cds_WP_010938136.1_768 [gene=rplS] [locus_tag=DVU_RS03950] [protein=50S ribosomal protein L19] [protein_id=WP_010938136.1] [location=complement(924557..924904)] [gbkey=CDS]",
+          "length": 348
+        },
+        "frr": {
+          "header": "lcl|NC_002937.3_cds_WP_010938169.1_802 [gene=frr] [locus_tag=DVU_RS04120] [protein=ribosome recycling factor] [protein_id=WP_010938169.1] [location=complement(962781..963341)] [gbkey=CDS]",
+          "length": 561
+        },
+        "tsf": {
+          "header": "lcl|NC_002937.3_cds_WP_010938172.1_805 [gene=tsf] [locus_tag=DVU_RS04135] [protein=translation elongation factor Ts] [protein_id=WP_010938172.1] [location=complement(965140..966003)] [gbkey=CDS]",
+          "length": 864
+        },
+        "rpsB": {
+          "header": "lcl|NC_002937.3_cds_WP_010938173.1_806 [gene=rpsB] [locus_tag=DVU_RS04140] [protein=30S ribosomal protein S2] [protein_id=WP_010938173.1] [location=complement(966030..966794)] [gbkey=CDS]",
+          "length": 765
+        },
+        "rpmA": {
+          "header": "lcl|NC_002937.3_cds_WP_010938227.1_859 [gene=rpmA] [locus_tag=DVU_RS04400] [protein=50S ribosomal protein L27] [protein_id=WP_010938227.1] [location=1018184..1018447] [gbkey=CDS]",
+          "length": 264
+        },
+        "rpsJ": {
+          "header": "lcl|NC_002937.3_cds_WP_010938597.1_1201 [gene=rpsJ] [locus_tag=DVU_RS06130] [protein=30S ribosomal protein S10] [protein_id=WP_010938597.1] [location=1393231..1393548] [gbkey=CDS]",
+          "length": 318
+        },
+        "rplC": {
+          "header": "lcl|NC_002937.3_cds_WP_010938598.1_1202 [gene=rplC] [locus_tag=DVU_RS06135] [protein=50S ribosomal protein L3] [protein_id=WP_010938598.1] [location=1393561..1394190] [gbkey=CDS]",
+          "length": 630
+        },
+        "rplD": {
+          "header": "lcl|NC_002937.3_cds_WP_010938599.1_1203 [gene=rplD] [locus_tag=DVU_RS06140] [protein=50S ribosomal protein L4] [protein_id=WP_010938599.1] [location=1394209..1394829] [gbkey=CDS]",
+          "length": 621
+        },
+        "rplB": {
+          "header": "lcl|NC_002937.3_cds_WP_010938601.1_1205 [gene=rplB] [locus_tag=DVU_RS06150] [protein=50S ribosomal protein L2] [protein_id=WP_010938601.1] [location=1395137..1395967] [gbkey=CDS]",
+          "length": 831
+        },
+        "rpsS": {
+          "header": "lcl|NC_002937.3_cds_WP_010938602.1_1206 [gene=rpsS] [locus_tag=DVU_RS06155] [protein=30S ribosomal protein S19] [protein_id=WP_010938602.1] [location=1395977..1396258] [gbkey=CDS]",
+          "length": 282
+        },
+        "rpsC": {
+          "header": "lcl|NC_002937.3_cds_WP_010938604.1_1208 [gene=rpsC] [locus_tag=DVU_RS06165] [protein=30S ribosomal protein S3] [protein_id=WP_010938604.1] [location=1396614..1397252] [gbkey=CDS]",
+          "length": 639
+        },
+        "rplP": {
+          "header": "lcl|NC_002937.3_cds_WP_010938605.1_1209 [gene=rplP] [locus_tag=DVU_RS06170] [protein=50S ribosomal protein L16] [protein_id=WP_010938605.1] [location=1397255..1397668] [gbkey=CDS]",
+          "length": 414
+        },
+        "rplN": {
+          "header": "lcl|NC_002937.3_cds_WP_010938608.1_1212 [gene=rplN] [locus_tag=DVU_RS06185] [protein=50S ribosomal protein L14] [protein_id=WP_010938608.1] [location=1398143..1398511] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplE": {
+          "header": "lcl|NC_002937.3_cds_WP_010938610.1_1214 [gene=rplE] [locus_tag=DVU_RS06195] [protein=50S ribosomal protein L5] [protein_id=WP_010938610.1] [location=1398856..1399395] [gbkey=CDS]",
+          "length": 540
+        },
+        "rplF": {
+          "header": "lcl|NC_002937.3_cds_WP_010938613.1_1217 [gene=rplF] [locus_tag=DVU_RS06210] [protein=50S ribosomal protein L6] [protein_id=WP_010938613.1] [location=1400005..1400544] [gbkey=CDS]",
+          "length": 540
+        },
+        "rpsE": {
+          "header": "lcl|NC_002937.3_cds_WP_010938615.1_1219 [gene=rpsE] [locus_tag=DVU_RS06220] [protein=30S ribosomal protein S5] [protein_id=WP_010938615.1] [location=1400937..1401428] [gbkey=CDS]",
+          "length": 492
+        },
+        "rpsM": {
+          "header": "lcl|NC_002937.3_cds_WP_010938621.1_1225 [gene=rpsM] [locus_tag=DVU_RS06250] [protein=30S ribosomal protein S13] [protein_id=WP_010938621.1] [location=1404378..1404746] [gbkey=CDS]",
+          "length": 369
+        },
+        "rpsK": {
+          "header": "lcl|NC_002937.3_cds_WP_010938622.1_1226 [gene=rpsK] [locus_tag=DVU_RS06255] [protein=30S ribosomal protein S11] [protein_id=WP_010938622.1] [location=1404895..1405284] [gbkey=CDS]",
+          "length": 390
+        },
+        "dnaG": {
+          "header": "lcl|NC_002937.3_cds_WP_010939077.1_1661 [gene=dnaG] [locus_tag=DVU_RS08490] [protein=DNA primase] [protein_id=WP_010939077.1] [location=complement(1852767..1854485)] [gbkey=CDS]",
+          "length": 1719
+        },
+        "rplM": {
+          "header": "lcl|NC_002937.3_cds_WP_010939788.1_2302 [gene=rplM] [locus_tag=DVU_RS11780] [protein=50S ribosomal protein L13] [protein_id=WP_010939788.1] [location=2632092..2632526] [gbkey=CDS]",
+          "length": 435
+        },
+        "rpsI": {
+          "header": "lcl|NC_002937.3_cds_WP_010939789.1_2303 [gene=rpsI] [locus_tag=DVU_RS11785] [protein=30S ribosomal protein S9] [protein_id=WP_010939789.1] [location=2632545..2632937] [gbkey=CDS]",
+          "length": 393
+        },
+        "rplT": {
+          "header": "lcl|NC_002937.3_cds_WP_010939805.1_2317 [gene=rplT] [locus_tag=DVU_RS11855] [protein=50S ribosomal protein L20] [protein_id=WP_010939805.1] [location=complement(2647904..2648257)] [gbkey=CDS]",
+          "length": 354
+        },
+        "infC": {
+          "header": "lcl|NC_002937.3_cds_WP_010939807.1_2319 [gene=infC] [locus_tag=DVU_RS11865] [protein=translation initiation factor IF-3] [protein_id=WP_010939807.1] [location=complement(2648707..2649237)] [gbkey=CDS]",
+          "length": 531
+        },
+        "rplK": {
+          "header": "lcl|NC_002937.3_cds_WP_010940184.1_2674 [gene=rplK] [locus_tag=DVU_RS13730] [protein=50S ribosomal protein L11] [protein_id=WP_010940184.1] [location=3021847..3022269] [gbkey=CDS]",
+          "length": 423
+        },
+        "rplA": {
+          "header": "lcl|NC_002937.3_cds_WP_010940185.1_2675 [gene=rplA] [locus_tag=DVU_RS13735] [protein=50S ribosomal protein L1] [protein_id=WP_010940185.1] [location=3022379..3023086] [gbkey=CDS]",
+          "length": 708
+        },
+        "rplL": {
+          "header": "lcl|NC_002937.3_cds_WP_010940187.1_2677 [gene=rplL] [locus_tag=DVU_RS13745] [protein=50S ribosomal protein L7/L12] [protein_id=WP_010940187.1] [location=3023830..3024213] [gbkey=CDS]",
+          "length": 384
+        },
+        "rpoB": {
+          "header": "lcl|NC_002937.3_cds_WP_010940188.1_2679 [gene=rpoB] [locus_tag=DVU_RS13755] [protein=DNA-directed RNA polymerase subunit beta] [protein_id=WP_010940188.1] [location=3024679..3028797] [gbkey=CDS]",
+          "length": 4119
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    },
+    {
+      "accession": "GCF_000008125.1",
+      "expected_name": "Thermus thermophilus",
+      "organism": "Thermus thermophilus HB27 (bacteria)",
+      "metadata": {
+        "Assembly name": "ASM812v1",
+        "Organism name": "Thermus thermophilus HB27 (bacteria)",
+        "Infraspecific name": "strain=HB27",
+        "Taxid": "262724",
+        "BioSample": "SAMN02603291",
+        "BioProject": "PRJNA10617",
+        "Submitter": "Gottingen Genomics Laboratory",
+        "Date": "2004-04-05",
+        "Assembly type": "na",
+        "Release type": "major",
+        "Assembly level": "Complete Genome",
+        "Genome representation": "full",
+        "GenBank assembly accession": "GCA_000008125.1",
+        "RefSeq assembly accession": "GCF_000008125.1",
+        "RefSeq assembly and GenBank assemblies identical": "yes"
+      },
+      "source_url": "https://ftp.ncbi.nlm.nih.gov/genomes/all/GCF/000/008/125/GCF_000008125.1_ASM812v1/",
+      "state": "complete",
+      "cds_sha256": "9110d96f04ac38c922ff98d1e1ee9cac32b8335f6a514927c1d80c73a03f5dd1",
+      "selected": {
+        "infC": {
+          "header": "lcl|NC_005835.1_cds_WP_014629997.1_183 [gene=infC] [locus_tag=TT_RS00930] [protein=translation initiation factor IF-3] [protein_id=WP_014629997.1] [location=164789..165304] [gbkey=CDS]",
+          "length": 516
+        },
+        "rplT": {
+          "header": "lcl|NC_005835.1_cds_WP_011172639.1_185 [gene=rplT] [locus_tag=TT_RS00940] [protein=50S ribosomal protein L20] [protein_id=WP_011172639.1] [location=165606..165962] [gbkey=CDS]",
+          "length": 357
+        },
+        "nusA": {
+          "header": "lcl|NC_005835.1_cds_WP_011172799.1_351 [gene=nusA] [locus_tag=TT_RS01775] [protein=transcription termination factor NusA] [protein_id=WP_011172799.1] [location=complement(334862..336025)] [gbkey=CDS]",
+          "length": 1164
+        },
+        "frr": {
+          "header": "lcl|NC_005835.1_cds_WP_011172951.1_507 [gene=frr] [locus_tag=TT_RS02565] [protein=ribosome recycling factor] [protein_id=WP_011172951.1] [location=complement(491021..491578)] [gbkey=CDS]",
+          "length": 558
+        },
+        "tsf": {
+          "header": "lcl|NC_005835.1_cds_WP_011172953.1_509 [gene=tsf] [locus_tag=TT_RS02575] [protein=translation elongation factor Ts] [protein_id=WP_011172953.1] [location=complement(492349..492939)] [gbkey=CDS]",
+          "length": 591
+        },
+        "rpsB": {
+          "header": "lcl|NC_005835.1_cds_WP_011172954.1_510 [gene=rpsB] [locus_tag=TT_RS02580] [protein=30S ribosomal protein S2] [protein_id=WP_011172954.1] [location=complement(492936..493706)] [gbkey=CDS]",
+          "length": 771
+        },
+        "smpB": {
+          "header": "lcl|NC_005835.1_cds_WP_011172991.1_547 [gene=smpB] [locus_tag=TT_RS02765] [protein=SsrA-binding protein SmpB] [protein_id=WP_011172991.1] [location=complement(532455..532889)] [gbkey=CDS]",
+          "length": 435
+        },
+        "pgk": {
+          "header": "lcl|NC_005835.1_cds_WP_011172995.1_551 [gene=pgk] [locus_tag=TT_RS02785] [protein=phosphoglycerate kinase] [protein_id=WP_011172995.1] [location=535311..536483] [gbkey=CDS]",
+          "length": 1173
+        },
+        "rplS": {
+          "header": "lcl|NC_005835.1_cds_WP_011173112.1_674 [gene=rplS] [locus_tag=TT_RS03405] [protein=50S ribosomal protein L19] [protein_id=WP_011173112.1] [location=complement(655732..656172)] [gbkey=CDS]",
+          "length": 441
+        },
+        "dnaG": {
+          "header": "lcl|NC_005835.1_cds_WP_011173323.1_899 [gene=dnaG] [locus_tag=TT_RS04535] [protein=DNA primase] [protein_id=WP_011173323.1] [location=874715..876487] [gbkey=CDS]",
+          "length": 1773
+        },
+        "rpsI": {
+          "header": "lcl|NC_005835.1_cds_WP_008632991.1_1103 [gene=rpsI] [locus_tag=TT_RS05555] [protein=30S ribosomal protein S9] [protein_id=WP_008632991.1] [location=complement(1067878..1068264)] [gbkey=CDS]",
+          "length": 387
+        },
+        "rplM": {
+          "header": "lcl|NC_005835.1_cds_WP_011173515.1_1104 [gene=rplM] [locus_tag=TT_RS05560] [protein=50S ribosomal protein L13] [protein_id=WP_011173515.1] [location=complement(1068267..1068689)] [gbkey=CDS]",
+          "length": 423
+        },
+        "rpsK": {
+          "header": "lcl|NC_005835.1_cds_WP_008633365.1_1305 [gene=rpsK] [locus_tag=TT_RS06570] [protein=30S ribosomal protein S11] [protein_id=WP_008633365.1] [location=complement(1254187..1254576)] [gbkey=CDS]",
+          "length": 390
+        },
+        "rpsM": {
+          "header": "lcl|NC_005835.1_cds_WP_008633368.1_1306 [gene=rpsM] [locus_tag=TT_RS06575] [protein=30S ribosomal protein S13] [protein_id=WP_008633368.1] [location=complement(1254613..1254993)] [gbkey=CDS]",
+          "length": 381
+        },
+        "rpsE": {
+          "header": "lcl|NC_005835.1_cds_WP_008633389.1_1314 [gene=rpsE] [locus_tag=TT_RS06615] [protein=30S ribosomal protein S5] [protein_id=WP_008633389.1] [location=complement(1258616..1259104)] [gbkey=CDS]",
+          "length": 489
+        },
+        "rplF": {
+          "header": "lcl|NC_005835.1_cds_WP_011173704.1_1316 [gene=rplF] [locus_tag=TT_RS06625] [protein=50S ribosomal protein L6] [protein_id=WP_011173704.1] [location=complement(1259467..1260009)] [gbkey=CDS]",
+          "length": 543
+        },
+        "rplE": {
+          "header": "lcl|NC_005835.1_cds_WP_011173706.1_1319 [gene=rplE] [locus_tag=TT_RS06640] [protein=50S ribosomal protein L5] [protein_id=WP_011173706.1] [location=complement(1260689..1261237)] [gbkey=CDS]",
+          "length": 549
+        },
+        "rplN": {
+          "header": "lcl|NC_005835.1_cds_WP_003043914.1_1321 [gene=rplN] [locus_tag=TT_RS06650] [protein=50S ribosomal protein L14] [protein_id=WP_003043914.1] [location=complement(1261573..1261941)] [gbkey=CDS]",
+          "length": 369
+        },
+        "rplP": {
+          "header": "lcl|NC_005835.1_cds_WP_011173709.1_1324 [gene=rplP] [locus_tag=TT_RS06665] [protein=50S ribosomal protein L16] [protein_id=WP_011173709.1] [location=complement(1262453..1262878)] [gbkey=CDS]",
+          "length": 426
+        },
+        "rpsC": {
+          "header": "lcl|NC_005835.1_cds_WP_008633418.1_1325 [gene=rpsC] [locus_tag=TT_RS06670] [protein=30S ribosomal protein S3] [protein_id=WP_008633418.1] [location=complement(1262882..1263601)] [gbkey=CDS]",
+          "length": 720
+        },
+        "rpsS": {
+          "header": "lcl|NC_005835.1_cds_WP_011173711.1_1327 [gene=rpsS] [locus_tag=TT_RS06680] [protein=30S ribosomal protein S19] [protein_id=WP_011173711.1] [location=complement(1263935..1264216)] [gbkey=CDS]",
+          "length": 282
+        },
+        "rplB": {
+          "header": "lcl|NC_005835.1_cds_WP_011173712.1_1328 [gene=rplB] [locus_tag=TT_RS06685] [protein=50S ribosomal protein L2] [protein_id=WP_011173712.1] [location=complement(1264225..1265055)] [gbkey=CDS]",
+          "length": 831
+        },
+        "rplD": {
+          "header": "lcl|NC_005835.1_cds_WP_011173713.1_1330 [gene=rplD] [locus_tag=TT_RS06695] [protein=50S ribosomal protein L4] [protein_id=WP_011173713.1] [location=complement(1265394..1266011)] [gbkey=CDS]",
+          "length": 618
+        },
+        "rplC": {
+          "header": "lcl|NC_005835.1_cds_WP_011173714.1_1331 [gene=rplC] [locus_tag=TT_RS06700] [protein=50S ribosomal protein L3] [protein_id=WP_011173714.1] [location=complement(1266023..1266643)] [gbkey=CDS]",
+          "length": 621
+        },
+        "rpsJ": {
+          "header": "lcl|NC_005835.1_cds_WP_008633424.1_1332 [gene=rpsJ] [locus_tag=TT_RS06705] [protein=30S ribosomal protein S10] [protein_id=WP_008633424.1] [location=complement(1266640..1266957)] [gbkey=CDS]",
+          "length": 318
+        },
+        "rpmA": {
+          "header": "lcl|NC_005835.1_cds_WP_008633580.1_1425 [gene=rpmA] [locus_tag=TT_RS07180] [protein=50S ribosomal protein L27] [protein_id=WP_008633580.1] [location=complement(1347050..1347307)] [gbkey=CDS]",
+          "length": 258
+        },
+        "rplK": {
+          "header": "lcl|NC_005835.1_cds_WP_011174097.1_1745 [gene=rplK] [locus_tag=TT_RS08840] [protein=50S ribosomal protein L11] [protein_id=WP_011174097.1] [location=1652119..1652562] [gbkey=CDS]",
+          "length": 444
+        },
+        "rplA": {
+          "header": "lcl|NC_005835.1_cds_WP_011174098.1_1746 [gene=rplA] [locus_tag=TT_RS08845] [protein=50S ribosomal protein L1] [protein_id=WP_011174098.1] [location=1652555..1653244] [gbkey=CDS]",
+          "length": 690
+        },
+        "rplL": {
+          "header": "lcl|NC_005835.1_cds_WP_008630582.1_1784 [gene=rplL] [locus_tag=TT_RS09035] [protein=50S ribosomal protein L7/L12] [protein_id=WP_008630582.1] [location=complement(1682779..1683156)] [gbkey=CDS]",
+          "length": 378
+        }
+      },
+      "multiple": {},
+      "rejected": {}
+    }
+  ],
+  "marker_counts": {
+    "rplA": 18,
+    "rplB": 18,
+    "rplC": 18,
+    "rplD": 18,
+    "rplE": 17,
+    "rplF": 18,
+    "rplK": 18,
+    "rplL": 18,
+    "rplM": 18,
+    "rplN": 17,
+    "rplP": 18,
+    "rplS": 18,
+    "rplT": 18,
+    "rpmA": 18,
+    "rpsB": 18,
+    "rpsC": 17,
+    "rpsE": 18,
+    "rpsI": 18,
+    "rpsJ": 18,
+    "rpsK": 18,
+    "rpsM": 18,
+    "rpsS": 18,
+    "tsf": 18,
+    "frr": 18,
+    "infC": 18,
+    "smpB": 18,
+    "rpoB": 14,
+    "nusA": 19,
+    "dnaG": 18,
+    "pgk": 6,
+    "pyrG": 7
+  },
+  "code_sha256": "b5a5c3114f6b3413824436e3ea32b95be19547a7a33b1de5ef398d676293117b",
+  "test_accession_overlap": 0
+}

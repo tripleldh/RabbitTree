@@ -1,0 +1,255 @@
+{
+  "profiles": [
+    {
+      "gene": "rplA",
+      "columns": 702,
+      "reference_fasta_sha256": "da592f69a12babc8e7f999c8f45fe74494887bb9720105b9b0980910df48c0a7",
+      "alignment_sha256": "f83d761c13d254c3cac6adb616cce8f564e0cce944164f88a2e6dbd08a2f2055",
+      "hmm_sha256": "940a3aea2320209289ba69e60a19aa29eaec8701a7f559b9f4daaf379bbf2430",
+      "seconds": 2.528233651071787
+    },
+    {
+      "gene": "rplB",
+      "columns": 831,
+      "reference_fasta_sha256": "7726452808a7726791268dfd9dd106ffd30ad7245fe12bba24f3bae08f6d5729",
+      "alignment_sha256": "559b5c7dd0b15a2702b5360eee3aa743007b32dd4b258df4a1c8cbb4ace8072b",
+      "hmm_sha256": "6cd449f37d9283aad4d7697bed8ff7651d83b81788f19417324f9d10bc78d776",
+      "seconds": 2.644146280363202
+    },
+    {
+      "gene": "rplC",
+      "columns": 636,
+      "reference_fasta_sha256": "1f334c6d5985dcbbca631f8ea0b6de1018ef6e7a9bd9f2b91ba6d2df8a39c03c",
+      "alignment_sha256": "77427cf51d2f28392e763a4eb87db978af2bfa66c831d5d0b82556738a44e18d",
+      "hmm_sha256": "ac60d8e3f8ef503e7fa8d8ca4c6c5eb8f24bcb699e217b12ff0f45d91caee725",
+      "seconds": 2.3708830662071705
+    },
+    {
+      "gene": "rplD",
+      "columns": 636,
+      "reference_fasta_sha256": "852bf391fa5aa0db5c21dfeba56a40c5630e34f047e1022e0afa887f150897af",
+      "alignment_sha256": "9be27e851bb0bab98308b705d052b0837b75715a20ef8a4cfb9053bb4173ba51",
+      "hmm_sha256": "f4a0398a7da70fc57eb3827e8435c614e5fabec124aa5c50417555f372179a52",
+      "seconds": 1.9873354602605104
+    },
+    {
+      "gene": "rplE",
+      "columns": 543,
+      "reference_fasta_sha256": "8f26d1cd9174ee7222798075bd96b69d134119e8196b2fa2ca859d9ea610e1b7",
+      "alignment_sha256": "b7daf5437ee1cd2d7ec01eebe8bef96d44aa7fb07ad0e7a1efdb7e90f1c1826c",
+      "hmm_sha256": "7c9b096f8170298629a60ee6fbde2a8203907a49d53b7c2de662cd955fe46d4f",
+      "seconds": 1.3552048727869987
+    },
+    {
+      "gene": "rplF",
+      "columns": 543,
+      "reference_fasta_sha256": "1bcc55280dfad9689cbff404ce1bb446879e80eeb787b16702797d9c11cf97ad",
+      "alignment_sha256": "4d5d1ac89f1ee00877ef859cc20f10510b36160715c7c4e480b78064e3aebcdd",
+      "hmm_sha256": "012f6ccefd723697073b201a05d8b61476e7861f0d5816d7d099e7105ad42ddb",
+      "seconds": 1.6620701719075441
+    },
+    {
+      "gene": "rplK",
+      "columns": 426,
+      "reference_fasta_sha256": "421d4f1254e8c83b1126d2c1aaa03f831bab6a2613d74a423cf679a9db686c47",
+      "alignment_sha256": "1c89c0b8b25829f7e7ece40021ee875d2453c2ada8ff9288db358b6fc6f8fcfe",
+      "hmm_sha256": "0a147b35c7b7992e1a6f43d279bbc242487c191e8c66811c701ad06207b91e06",
+      "seconds": 0.9342461060732603
+    },
+    {
+      "gene": "rplL",
+      "columns": 379,
+      "reference_fasta_sha256": "aef769c2821fba1079e32de3066297b66ad457342f8a49cd197984c4a16d955a",
+      "alignment_sha256": "ecf3f588ec6288ab9afcae67c1dfad07b812cd697e7c9a3d43718cf6249aa16f",
+      "hmm_sha256": "dbcb667a0bb5aeed63891abc6d0d00bf8d5e124708b1b6b7cb5287961824b032",
+      "seconds": 1.1872783247381449
+    },
+    {
+      "gene": "rplM",
+      "columns": 435,
+      "reference_fasta_sha256": "a6faf7e8f32d2997aaf2fb5ee94933bf07db72d981a8f7039af3c0819ef1d3c5",
+      "alignment_sha256": "68d5c77e077466391248da4263684e6f92ec8d8cf08d0bd951d33036649e962e",
+      "hmm_sha256": "bf97a75009cf29fdc2fd89a272a303526ec35ed1c342a1a9c2dcb9499b357875",
+      "seconds": 1.1126606855541468
+    },
+    {
+      "gene": "rplN",
+      "columns": 369,
+      "reference_fasta_sha256": "034bf3ada31e2ed5736fd8d9ea254d2583534f88c54a43d2a812544cb05f99f5",
+      "alignment_sha256": "91f49aff3d2826583ec3e1233248f9bb7a51a5808dbfd679bf21bc7398f1e32f",
+      "hmm_sha256": "344f52a448246b7aabf3d7734f9c78ba199710c6e131eef28b02a5f1dbd094b3",
+      "seconds": 0.7148881610482931
+    },
+    {
+      "gene": "rplP",
+      "columns": 421,
+      "reference_fasta_sha256": "24ea7f6ebd8252e6ebf04d275b4fbc5576cacb0de31450bab4e8aa3dc0f69186",
+      "alignment_sha256": "a00d9cce4912922974d4dfabaedfccd05b758a7a3a93689e384bd637337e8b61",
+      "hmm_sha256": "9f017d1221ada142af787f1ab6f439d1a6f68c5b81897b01dc00e03ac34a5e92",
+      "seconds": 0.9064961094409227
+    },
+    {
+      "gene": "rplS",
+      "columns": 354,
+      "reference_fasta_sha256": "585fe12dfb9446db56fcf1f65e543ba7f98bc59fbb66cd7da1e5b89f4564c9f5",
+      "alignment_sha256": "1b768f8de480399b8dfa9e22db01414bc790bbeb23475bf77e62bdaee7cf43e6",
+      "hmm_sha256": "b14fb46997d5b174a3e5636a814b1ee4616524d04ee48cab399ee5665cf5dd77",
+      "seconds": 1.278126547113061
+    },
+    {
+      "gene": "rplT",
+      "columns": 357,
+      "reference_fasta_sha256": "1b73471d99c40c2a993381df85f113fa69677d3cfffc5cf498400c3c90297a2f",
+      "alignment_sha256": "90a43e04ac75790a15a0dcdf03247ae1193b6110f119616001a306c940b6c782",
+      "hmm_sha256": "19eadbba387b8305911a1b9ef05e50f7878f23a33a57c16f94d8378854ff09d9",
+      "seconds": 0.7137886732816696
+    },
+    {
+      "gene": "rpmA",
+      "columns": 264,
+      "reference_fasta_sha256": "e5cd3cd58f790a45595bbf221f69e7693cde79895d30a11a0a5b4a39928abb94",
+      "alignment_sha256": "cbf75fb8ff4b9b95703f4a55d78444d243b7347733395546e41763670064da9a",
+      "hmm_sha256": "9668f84409a815e57bf34ef2d514a2da9897193be5a80cdcc59648cf392d66bc",
+      "seconds": 0.6358863431960344
+    },
+    {
+      "gene": "rpsB",
+      "columns": 799,
+      "reference_fasta_sha256": "4682c0ca56c341ea568d8a11d5511b06d391fdc0ee71ca6eb9c1ab664953862c",
+      "alignment_sha256": "c35597b1cbd5030b9e313006f1d6733c81a0698f12a598e99ddf7f1e30512dc5",
+      "hmm_sha256": "3fe750ef390d2e90fb75143cf4e67236243bf0b5ad8f148cceb859eee87887c7",
+      "seconds": 3.695938341319561
+    },
+    {
+      "gene": "rpsC",
+      "columns": 695,
+      "reference_fasta_sha256": "440ba346b1fd591a28215a06e7762003c71876d98d6eb34439ea6263c78a6bd4",
+      "alignment_sha256": "43fdf1d51feb72e18a7c123fe1a2878edf83afc52186d02fd551a75633cf26c5",
+      "hmm_sha256": "81af0f3061d706e2ddf834e021eab4be1881b9ac0a53316d80ead6ec9f6f297e",
+      "seconds": 2.3680787477642298
+    },
+    {
+      "gene": "rpsE",
+      "columns": 507,
+      "reference_fasta_sha256": "0e41a383b836a8678ba950e9a4f6f24251202ca040008f7f73999b4d64d73d70",
+      "alignment_sha256": "b6737448feb60d2d2195d2ed31ca75e3fc0e069a06a49d952fe157488e98863c",
+      "hmm_sha256": "bdfadeb0a89dfc2734612fc5810eca3dd68c253152af839141bd73b3183737c0",
+      "seconds": 2.3298135548830032
+    },
+    {
+      "gene": "rpsI",
+      "columns": 396,
+      "reference_fasta_sha256": "23ae3706dd22c78d47a03b72a3b0dea37f20f36ab11f929841f184a77b508577",
+      "alignment_sha256": "56ded7083113e8e82bb1c8bf9202da70039502f581651ea496258566cc8feea4",
+      "hmm_sha256": "727cc0a09ede8799be2f5925feb0f534d72fcd54e889e19e8089e9428b2a03c1",
+      "seconds": 1.2037872895598412
+    },
+    {
+      "gene": "rpsJ",
+      "columns": 309,
+      "reference_fasta_sha256": "61025393610627be43ebf0a5f9286417662b45c2ff585c17374fc2ae6ed8a2dc",
+      "alignment_sha256": "8c648ea7c9f2be69079da9f675186b1fe4a5fc9dc09c73245ce71c37f9ede85e",
+      "hmm_sha256": "ab9a85cd11bdfd3c3dca6be0332af6c497ea534dedb55cd0c4cf509fb593fd2d",
+      "seconds": 0.881470613181591
+    },
+    {
+      "gene": "rpsK",
+      "columns": 392,
+      "reference_fasta_sha256": "b95c87e26e93a5e9285c0ecb1440cfb4813609de348ea66f09b535eb195ef2c3",
+      "alignment_sha256": "89fdcfb1dfe1e00b0a457bb202084e5c3dc6dd8d20c1876e966f31482387b3d6",
+      "hmm_sha256": "733a453a2df55bb37d32c3786c8442c4b58b5153c53c6e0ce827ec324eb78087",
+      "seconds": 1.257507961243391
+    },
+    {
+      "gene": "rpsM",
+      "columns": 378,
+      "reference_fasta_sha256": "7d2c5c2418608ef25c8f18279762195f20356a39ffae0f2d3a9ea426f287d996",
+      "alignment_sha256": "9cdb43bea5f48cc5bff9a2dcae26937af69af667c8f1c00551dad3d6a73b34ef",
+      "hmm_sha256": "13b14238cd4f0c2aff95c7ed390c64a8dcec5b95fd2202b68a8c37b6fecf0e42",
+      "seconds": 1.209145300090313
+    },
+    {
+      "gene": "rpsS",
+      "columns": 282,
+      "reference_fasta_sha256": "e076dc385e012816b0223117f5176a7d55218c58c01032bf85b839ff332d1f7e",
+      "alignment_sha256": "37c25fcb6acf04b11b4f3c220ce933f51a0c4799243129ab9014dcbf8e2305be",
+      "hmm_sha256": "2280128150ab20bc7d23688902198102790d0d9fa26562f5de8ca3138a5d8030",
+      "seconds": 0.7316544577479362
+    },
+    {
+      "gene": "tsf",
+      "columns": 842,
+      "reference_fasta_sha256": "a8f73314b78c33c466820629ea28c53934d9552e297826fdec22d663bf7ffcb3",
+      "alignment_sha256": "e0057bd589c3e26ff43a91f0fef974a65718353aa9fbf3099cc18884aa444d60",
+      "hmm_sha256": "b54a5d28a0879c722dbe89d9a6bf0ff49cec8247eccc5776751e21787eb7e672",
+      "seconds": 3.6806614100933075
+    },
+    {
+      "gene": "frr",
+      "columns": 558,
+      "reference_fasta_sha256": "fdaa102015ff2f5f15fb777e76cefd2c89aeedf4b486ac74c2fbcdff5e94586e",
+      "alignment_sha256": "54eb57fd31ee4224c6c2d9d49ff1f03b021402a9e979839a5ab33a9fcbcdd068",
+      "hmm_sha256": "840c8f15283cfae8301acbec48004687a05e765e2537975e686177875bbbca3f",
+      "seconds": 1.4437215812504292
+    },
+    {
+      "gene": "infC",
+      "columns": 522,
+      "reference_fasta_sha256": "f1e54f542e3c65948094ce792716fffeea3b7c66b253149d7213f539738004c6",
+      "alignment_sha256": "79a45aa7c355ba251b5ceae25ccd70018f166714800f37ee2afaeceb0d4e9631",
+      "hmm_sha256": "4f5b899dee24af6ea83af03bbd044ecb258bd4c0ccd146106e7168343b60d699",
+      "seconds": 1.8247166890650988
+    },
+    {
+      "gene": "smpB",
+      "columns": 463,
+      "reference_fasta_sha256": "b6dcba30755bfc2653401b41483f920860bbfe0984a1c907789b987e56dd2825",
+      "alignment_sha256": "14803aceb636128e29ddb5ce7ce3e69a453e8c46c41cb7d6475bb8d92a8afc1e",
+      "hmm_sha256": "986f06ad6676ee0f32f6e78278e031732b03f68655f3b39fa51421beb58399e6",
+      "seconds": 1.353079056367278
+    },
+    {
+      "gene": "rpoB",
+      "columns": 3728,
+      "reference_fasta_sha256": "78b4ae8cfc2c7a655694a96433e1c24b7a8804fb997b66812decadc43e4020b8",
+      "alignment_sha256": "edad25c2fd3efe23a3e4595890b2912d3ce8ce6ccb07f7f58d44e3e4dfcc3647",
+      "hmm_sha256": "d4226eee1a4d147f794eb85a420aaa5f3bc80f4ba53a254623dc5ee6446e3e94",
+      "seconds": 31.07095810212195
+    },
+    {
+      "gene": "nusA",
+      "columns": 1190,
+      "reference_fasta_sha256": "5a992955eb21140f4491eb37be4f2e4f775551b10e417349f9ddd1717c3eb10b",
+      "alignment_sha256": "a95aa0953f5291d4d243aa5f564fcbca4a8ba1a34abc906c1cc82bc548af5010",
+      "hmm_sha256": "9e75dfba6a9abe4c8fa0f42b8dab48d66cabaa7c9a176f45f74327e84e372642",
+      "seconds": 9.407803500071168
+    },
+    {
+      "gene": "dnaG",
+      "columns": 1848,
+      "reference_fasta_sha256": "89f734ab96ed09b74fbe1bea40eb3b1da81d53ca2773717fabe46f195ede89d8",
+      "alignment_sha256": "1f5e4a21eedb1ddc963e60dddd9ec35b2211c86b30673887cc5549935297d5fc",
+      "hmm_sha256": "f24207a360f12c78992e0ea488e47e77c300438bbe8bb587293bf54fa47ebe05",
+      "seconds": 25.917498094961047
+    },
+    {
+      "gene": "pgk",
+      "columns": 1188,
+      "reference_fasta_sha256": "40a8cb4191599de0394fd64b4180c4e5f6f7f49888a9495bd85d80f33ed90d0f",
+      "alignment_sha256": "495bd23cb872c5ecaaae4f271afae8b99f23fe8e366b338aa28f41a7cbbfb86d",
+      "hmm_sha256": "0ee8f5254200a6cc477892bd05bca23f4ee3d0f4ec8e19e12d804ab8725282b2",
+      "seconds": 1.4593923594802618
+    },
+    {
+      "gene": "pyrG",
+      "columns": 1623,
+      "reference_fasta_sha256": "69601c46d21f67338f03f5f835f0e1b4f8ef180b1d87764f7e33ec1f47397fd3",
+      "alignment_sha256": "1c0a3bd4a73a5e458b090c41876c9e856e0bdeae2bcf3fda5004834326489a92",
+      "hmm_sha256": "eb00b9620b9bf2da840f13a9b9f2553bf7f41b2b6bf587ce69d7955e064eaf39",
+      "seconds": 2.502218646928668
+    }
+  ],
+  "bundle_sha256": "413473b7094a4fb46cce73170039958da357b4bc4f4b78b91f5053496540de51",
+  "code_sha256": "b5a5c3114f6b3413824436e3ea32b95be19547a7a33b1de5ef398d676293117b",
+  "plan_sha256": "23e786a0d8c4554be7fbec0791571321f67d53320180e9870b95ce5834a7ff8e"
+}

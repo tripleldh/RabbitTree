@@ -5,12 +5,19 @@ import unittest
 
 import numpy as np
 
-from marker_phase import (aligned_phases, cds_coordinates, hmm_map,
+from marker_phase import (aligned_phases, cds_coordinates, hmm_map, library_phases,
                           matched_random_mask, unanimous_phases, validate_cds, select_phase12,
                           select_codon_columns)
 
 
 class PhaseTests(unittest.TestCase):
+    def test_bundled_profiles_cover_the_frozen_panel(self):
+        from pooled_fasta import CHECK_FAMILIES, PROPOSAL_FAMILIES
+
+        phase, markers = library_phases(Path(__file__).resolve().parent / 'markers' / 'bac31')
+        self.assertCountEqual([row['gene'] for row in markers], PROPOSAL_FAMILIES + CHECK_FAMILIES)
+        self.assertEqual(np.isin(phase, (1, 2)).sum(), 14220)
+
     def test_coding_orientation_not_genomic_modulo(self):
         sequence = 'ATGGCTTAA'
         for location, coordinates in [('101..109', list(range(100,109))),

@@ -1,7 +1,7 @@
 """Experimental FASTA -> positional DNA search -> fixed-profile MSA -> DNJ.
 
-Only the supplied fixed DNA library is a reusable resource. Input assemblies
-are scanned on every invocation; no cached test hits or alignments are read.
+The bundled bacterial DNA library is reusable. Each invocation scans the input
+assemblies to obtain fresh marker hits and alignments.
 Seed windows are candidates, not accepted marker calls. Missing window hits
 and hits touching a window boundary trigger full-contig profile-search fallback.
 This prefilter is heuristic: retaining a hit does not prove that an unseeded
@@ -472,7 +472,8 @@ def run(args):
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--manifest',type=Path,required=True)
-    p.add_argument('--library',type=Path,required=True)
+    p.add_argument('--library',type=Path,default=Path(__file__).resolve().parent/'markers'/'bac31',
+                   help='Bacterial DNA marker library (default: bundled bac31)')
     p.add_argument('--hmmer',type=Path,required=True)
     p.add_argument('--dnj',type=Path,required=True)
     p.add_argument('--output',type=Path,required=True)

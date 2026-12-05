@@ -2,6 +2,7 @@
 // messages. No taxonomy/reference topology, quartet voting, or sample removal.
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
+#include "marker_quartets.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -468,6 +469,8 @@ py::dict nominate_spr(const std::vector<std::string>& sequences,const std::vecto
 }
 }
 PYBIND11_MODULE(_marker_refine,m) {
+    m.def("marker_quartet_scores", &marker_quartets::scores, py::arg("leaves"), py::arg("offsets"),
+          py::arg("children"), py::arg("tip_weights"), py::arg("contract"), py::arg("colors"), py::arg("threads"));
     m.def("refine",&refine,py::arg("sequences"),py::arg("leaves"),py::arg("edges"),py::arg("frequencies"),
         py::arg("threads")=1,py::arg("rounds")=2,py::arg("candidate_budget")=64,py::arg("categorical_rates")=false);
     m.def("crosscheck",&crosscheck,py::arg("propose_sequences"),py::arg("check_sequences"),py::arg("leaves"),
