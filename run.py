@@ -1,4 +1,4 @@
-"""Optional FASTA-to-tree experiment; does not change RabbitTClust defaults.
+"""RabbitTree: build a phylogenetic tree from whole-assembly BinDash sketches.
 
 Each row of --samples is one assembly (all its FASTA records form one Sketch).
 Required TSV columns: taxon, path. Labels must be unique Newick-safe tokens.
@@ -73,10 +73,11 @@ def build_parser():
     parser.add_argument('--bins', type=int, default=16384)
     parser.add_argument('--k', type=int, default=19)
     parser.add_argument('--hash-seed', type=int, default=42)
-    parser.add_argument('--distance-model', choices=['mash', 'regularized'], default='mash',
-                        help='mash: unchanged default; regularized: experimental finite '
-                             'low-count estimate (requires SciPy and rebuilt adapter)')
-    parser.add_argument('--backbone-size', type=int, default=2000)
+    parser.add_argument('--distance-model', choices=['mash', 'regularized', 'flanks', 'flanks-core'], default='mash',
+                        help='mash (default); regularized low-count estimate (requires SciPy); '
+                             'flanks uses shared nucleotide windows for close BinDash pairs; '
+                             'flanks-core recovers common unique windows within each component')
+    parser.add_argument('--backbone-size', type=int, default=2000, help='Maximum number of backbone assemblies')
     parser.add_argument('--selection-seed', type=int, default=20261202)
     parser.add_argument('--selection', choices=['balanced', 'random', 'proportional', 'farthest'],
                         default=None, help='Backbone selector: balanced (C) by default; '
@@ -102,23 +103,26 @@ def main():
     parser = build_parser()
     args = parser.parse_args()
     args.selection = resolve_selection(args)
+    flank_model = args.distance_model in ('flanks', 'flanks-core')
     backbone_mode = args.mode != 'full-dnj'
     if (args.threads < 1 or args.query_batch < 1 or not 0 <= args.cluster_threshold <= 1
             or args.bins < 64 or args.bins % 64 or not 1 <= args.k <= 32):
         parser.error('Invalid threads, batch, threshold, bins, or k')
-    if backbone_mode and args.apples_source is None:
-        parser.error('--apples-source is required for backbone selection + placement; '
-                     'use --mode full-dnj for all-sample DNJ')
     if backbone_mode and args.selection == 'farthest' and not all(
             hasattr(Store, method) for method in ['farthest_first', 'cached_matrix']):
         parser.error('Native adapter is outdated: rebuild with python RabbitTree/build_native.py '
                      '(or update the build selected by RABBIT_PHYLO_NATIVE_DIR)')
     if args.distance_model == 'regularized' and not hasattr(Store, 'set_distance_lookup'):
         parser.error('Regularized distances require rebuilding RabbitTree/build_native.py')
+    if flank_model and not hasattr(Store, 'build_flanks'):
+        parser.error('Rebuild the Sketch adapter using build_native.py for flanks distances')
     started = time.perf_counter()
     paths, labels = read_samples(args.samples.resolve())
-    if backbone_mode and not 4 <= args.backbone_size <= len(labels):
-        parser.error('Backbone size must be between 4 and input size')
+    if backbone_mode and args.backbone_size < 4:
+        parser.error('Backbone budget must be at least 4')
+    budget = min(args.backbone_size, len(labels))
+    if backbone_mode and budget < len(labels) and args.apples_source is None:
+        parser.error('--apples-source is required to place samples outside the backbone')
     args.output.mkdir(parents=True, exist_ok=False)
     output = args.output.resolve()
     sys.setrecursionlimit(max(10000, 4 * len(labels)))
@@ -148,13 +152,15 @@ def main():
             'posterior-mean Jaccard under a binomial working model -> Mash distance; '
             'not a calibrated confidence or biological homology probability')
     report['grouping_distance_model'] = 'unchanged native Mash, regardless of tree distance model'
-    indexed = backbone_mode and args.selection in ('balanced', 'proportional')
+    grouped_selection = backbone_mode and args.selection in ('balanced', 'proportional')
+    indexed = grouped_selection or flank_model
     phase('sketch_and_index', lambda: store.build(paths, labels, args.threads, indexed))
     report['native_sketch_seconds'] = store.sketch_seconds
     report['native_index_compaction_seconds'] = store.index_seconds
     report['sketch_time_note'] = ('Sketch timer includes construction-time posting emission' if indexed
                                  else 'No index or grouping needed by this selector')
     report['selection_method'] = args.selection if backbone_mode else 'all-samples'
+    report['sketch_method'] = 'BinDash'
     report['index_built'] = indexed
     distance_cache = None
     selection_order = None
@@ -168,22 +174,33 @@ def main():
             args.cluster_threshold, args.threads, args.grouping, args.profile_grouping)))
         (output / 'grouping.log').write_text(store.grouping_log)
         np.save(output / 'components.npy', components, allow_pickle=False)
-        selector = select_backbone if args.selection == 'balanced' else proportional_backbone
-        backbone = phase('selection', lambda: selector(components, args.backbone_size, args.selection_seed))
-        if args.selection == 'proportional':
-            put(output / 'quotas.json', proportional_quotas(components, args.backbone_size))
-            report['quota_rule'] = 'Hamilton integer largest remainders; ties by canonical component ID; no minimum quota'
         report['distance_components'] = int(len(set(components.tolist())))
         phase('index_release', lambda: store.release_index(args.threads))
-    elif backbone_mode and args.selection == 'random':
-        backbone = phase('selection', lambda: random_backbone(len(labels), args.backbone_size, args.selection_seed))
+    if flank_model:
+        phase('flank_sketch', lambda: store.build_flanks(components.tolist(), args.cluster_threshold,
+                                                       args.threads, args.distance_model == 'flanks-core'))
+        report['distance_semantics'] = ('BinDash Mash gates close pairs; sufficiently many shared unique flank windows '
+            'use a Jukes-Cantor substitution distance; other pairs retain their BinDash distance')
+        if args.distance_model == 'flanks-core':
+            report['distance_semantics'] += ('; prefer unique loci recovered in every component member, '
+                'using a fourfold flank Sketch budget; insufficient core evidence falls back to pairwise flanks')
+    if not backbone_mode:
+        backbone = np.arange(len(labels))
+    elif grouped_selection:
+        selector = select_backbone if args.selection == 'balanced' else proportional_backbone
+        backbone = phase('selection', lambda: selector(components, budget, args.selection_seed))
+        if args.selection == 'proportional':
+            put(output / 'quotas.json', proportional_quotas(components, budget))
+            report['quota_rule'] = 'Hamilton integer largest remainders; ties by canonical component ID; no minimum quota'
+    elif args.selection == 'random':
+        backbone = phase('selection', lambda: random_backbone(len(labels), budget, args.selection_seed))
     elif backbone_mode and args.selection == 'farthest':
         def farthest():
             nonlocal distance_cache, selection_order
             distance_cache = np.lib.format.open_memmap(output / 'selection_distances.npy', mode='w+',
-                dtype='float64', shape=(args.backbone_size, len(labels)))
+                dtype='float64', shape=(budget, len(labels)))
             priority = np.random.default_rng(args.selection_seed).permutation(len(labels)).tolist()
-            selection_order = store.farthest_first(args.backbone_size, priority, distance_cache, args.threads)
+            selection_order = store.farthest_first(budget, priority, distance_cache, args.threads)
             distance_cache.flush()
             return np.sort(np.array(selection_order, dtype=np.int64))
         backbone = phase('selection', farthest)
@@ -220,6 +237,8 @@ def main():
             del values
         phase('query_distances_and_binary', query_distances)
     report['explicit_tree_distance_pairs'] = store.pair_evaluations
+    if flank_model:
+        report['flank_evidence'] = store.flank_stats()
     report['pair_count_note'] = ('Actual native distance evaluations, including farthest selection if used; '
         'cached distances are not counted twice. Excludes index/grouping work; see grouping.log when indexed.')
     report['distance_cache_reused'] = distance_cache is not None

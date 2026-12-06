@@ -50,7 +50,7 @@ std::vector<std::tuple<int,int,int,double>> pooled_patch(const LocalMove& m,cons
 
 py::dict pooled_fixed(Tree& check,const std::vector<std::array<int,4>>& specs,
                       const std::vector<int>& marker,int marker_count){
-    if(specs.empty()||marker_count<2||marker.size()!=check.length_||leaf_!=check.leaf_||pi_!=check.pi_)
+    if(marker_count<2||marker.size()!=check.length_||leaf_!=check.leaf_||pi_!=check.pi_)
         throw std::invalid_argument("Fixed candidates, checking markers and compatible trees required");
     for(int m:marker)if(m<0||m>=marker_count)throw std::invalid_argument("Invalid marker id");
     using Clock=std::chrono::steady_clock;auto start=Clock::now();

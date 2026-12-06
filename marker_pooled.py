@@ -37,18 +37,20 @@ def conflict_components(candidates):
     return components
 
 
-def infer_fixed(labels,sequences,ranges,split,initial,specs,output_dir,threads=128):
+def infer_fixed(labels,sequences,ranges,split,initial,specs,output_dir,threads=128,
+                *, export_candidates=True):
     start=time.perf_counter();folder=Path(output_dir);folder.mkdir(exist_ok=False)
     a,b,ids,count,pi=split_sequences(sequences,ranges,split)
     leaves,edges=load_graph(initial,labels)
     result=pooled_fixed(a,b,leaves,edges,pi,specs,ids,count,threads)
     export_graph(labels,leaves,result.pop('edges'),folder/'tree.nwk')
     inference=time.perf_counter()-start
-    (folder/'candidates').mkdir()
-    for r in result['candidates']:
-        path=folder/'candidates'/('%03d.nwk'%r['candidate_id'])
-        export_graph(labels,leaves,patch_edges(edges,r['after_patch']),path)
-        r['tree']=str(path)
+    if export_candidates:
+        (folder/'candidates').mkdir()
+        for r in result['candidates']:
+            path=folder/'candidates'/('%03d.nwk'%r['candidate_id'])
+            export_graph(labels,leaves,patch_edges(edges,r['after_patch']),path)
+            r['tree']=str(path)
     result.update(tree=str(folder/'tree.nwk'),inference_seconds=inference,
                   diagnostic_export_seconds=time.perf_counter()-start-inference,
                   frequencies=pi,conflict_components=conflict_components(result['candidates']),

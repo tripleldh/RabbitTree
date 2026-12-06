@@ -31,6 +31,11 @@ std::vector<Split> spr_boundary_bits() const {
 // Construct the affected path only. Boundary vertices stand for entire fixed
 // subtrees, each represented by its ORIGINAL incoming likelihood message.
 LocalMove spr_local(int cut,const std::vector<int>& path,int target,int seed) const {
+    // The bounded local kernel has a binary path and arbitrary fixed boundary
+    // subtrees. Do not traverse/resolve a placement polytomy implicitly.
+    if(path.size()<2||path.size()>5)throw std::invalid_argument("SPR path requires 1..4 internal steps");
+    for(int u:path)if(u<0||size_t(u)>=nodes_||leaf_[u]>=0||adj_[u].size()!=3)
+        throw std::invalid_argument("SPR path must have binary internal vertices");
     LocalMove m;m.cut=cut;m.attachment=path.front();m.target=target;
     m.hops=int(path.size())-1;m.seed_edge=seed;m.nodes=path;
     m.dirs.assign(path.size(),-1);
@@ -182,7 +187,7 @@ py::dict short_spr(int budget,int radius,bool enable_spr,bool nominate_only=fals
                         for(int target:adj_[end]){int b=other(target,end);if(b==prev)continue;
                             if(path.size()>=3){auto m=spr_local(cut,path,target,seed);spr_key(m,boundary);
                                 if(seen.insert(m.key).second)pool.push_back(std::move(m));}
-                            if(int(path.size())<=radius&&leaf_[b]<0){auto next=path;next.push_back(b);paths.push_back(std::move(next));}
+                            if(int(path.size())<=radius&&leaf_[b]<0&&adj_[b].size()==3){auto next=path;next.push_back(b);paths.push_back(std::move(next));}
                         }
                     }
                 }

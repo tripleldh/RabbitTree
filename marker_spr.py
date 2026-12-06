@@ -49,9 +49,9 @@ def export_graph(labels, leaves, edges, path=None):
         if u == v or not 0 <= min(u,v) or max(u,v) >= len(leaves):
             raise ValueError('Invalid graph edge')
         adj[u].append((v,t));adj[v].append((u,t))
-    if len(edges) != len(leaves)-1 or any(len(a) != (1 if leaves[u]>=0 else 3)
+    if len(edges) != len(leaves)-1 or any((len(a) != 1 if leaves[u]>=0 else len(a) < 3)
                                         for u,a in enumerate(adj)):
-        raise ValueError('Full unrooted binary tree required')
+        raise ValueError('Full unrooted tree required; internal degree must be at least three')
     root = next(i for i,x in enumerate(leaves) if x < 0)
     nodes = [dendropy.Node() for _ in leaves]
     for i,leaf in enumerate(leaves):

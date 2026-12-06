@@ -66,7 +66,7 @@ def run(labels, sequences, ranges, split, initial, folder, mode, threads=128,
     result.update(mode=mode, generation=nomination,
                   cached_alignment_to_tree_seconds=time.perf_counter()-started,
                   inference_including_generation_seconds=nomination['generation_seconds']+result['inference_seconds'],
-                  fine_scored_alternatives=len(specs), spr_slots=(len(specs)-64 if mode == 'wide' else spr_slots),
+                  fine_scored_alternatives=len(specs), spr_slots=sum(s[0] == 1 for s in specs),
                   timing_scope='Fresh candidate generation + pooled fitting/selection + complete tree output from alignment; '
                                'FASTA processing is timed separately by the enclosing end-to-end command')
     return result

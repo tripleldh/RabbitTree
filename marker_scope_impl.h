@@ -59,6 +59,10 @@ void scope_coefficients(const LocalMove& m,const std::vector<LocalEdge>& es,int 
             for(int e:children[u]){int v=es[e].u==u?es[e].v:es[e].u;double avg=0;
                 for(int k=0;k<4;++k)avg+=pi_[k]*z[v][k];double common=(1-es[e].e)*avg;
                 for(int k=0;k<4;++k)z[u][k]*=es[e].e*z[v][k]+common;logscale[u]+=logscale[v];
+                if(adj[u].size()>3){
+                    double maximum=*std::max_element(z[u].begin(),z[u].end());
+                    for(double& v:z[u])v/=maximum;logscale[u]+=std::log(maximum);
+                }
             }
             double maximum=*std::max_element(z[u].begin(),z[u].end());
             for(double& v:z[u])v/=maximum;logscale[u]+=std::log(maximum);

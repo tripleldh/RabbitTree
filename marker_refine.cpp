@@ -80,7 +80,8 @@ public:
         adj_.assign(nodes_,{});
         for (size_t e=0;e<edges.size();++e) { adj_[edges[e].u].push_back(e);adj_[edges[e].v].push_back(e); }
         for (size_t u=0;u<nodes_;++u) {
-            if (adj_[u].size()!=size_t(leaf_[u]>=0?1:3)) throw std::invalid_argument("Require an unrooted binary tree with all leaves");
+            if (leaf_[u]>=0 ? adj_[u].size()!=1 : adj_[u].size()<3)
+                throw std::invalid_argument("Require an unrooted tree with degree-one leaves and internal degree at least three");
             if (leaf_[u]<0) root_=u;
         }
         parent_.assign(nodes_,-1);parent_edge_.assign(nodes_,-1);order_={root_};parent_[root_]=root_;
@@ -119,6 +120,14 @@ public:
                         double factor=powers[e][category_[s]],common=(1-factor)*mean(x);
                         for (int b=0;b<4;++b) value[b]*=factor*x[b]+common;
                         if (up) scale+=scales[size_t(d)*count+k];
+                        // Placement can leave high-degree polytomies. Scale
+                        // their products incrementally, without inventing a
+                        // binary resolution or changing binary-tree arithmetic.
+                        if (adj_[u].size()>3) {
+                            double norm=*std::max_element(value,value+4);
+                            for (double& x:value) x/=norm;
+                            if (up) scale+=std::log(norm);
+                        }
                     }
                     double maximum=*std::max_element(value,value+4);
                     for (int b=0;b<4;++b) target[b]=float(value[b]/maximum);
@@ -133,6 +142,11 @@ public:
                     double factor=powers[e][category_[s]],common=(1-factor)*mean(x);
                     for (int b=0;b<4;++b) value[b]*=factor*x[b]+common;
                     scale+=scales[size_t(d)*count+k];
+                    if (adj_[root_].size()>3) {
+                        double norm=*std::max_element(value,value+4);
+                        for (double& x:value) x/=norm;
+                        scale+=std::log(norm);
+                    }
                 }
                 site_ll[s]=scale+std::log(pi_[0]*value[0]+pi_[1]*value[1]+pi_[2]*value[2]+pi_[3]*value[3]);
             }
@@ -155,6 +169,10 @@ public:
         for (size_t e=0;e<edges.size();++e) {
             int u=edges[e].u,v=edges[e].v;
             if (leaf_[u]>=0||leaf_[v]>=0) continue;
+            // NNI's two alternatives exist only around binary endpoints.
+            // Unresolved nodes remain unresolved; their full subtrees still
+            // contribute likelihood messages to eligible neighboring moves.
+            if (adj_[u].size()!=3||adj_[v].size()!=3) continue;
             Neighborhood n;n.edge=e;n.u=u;n.v=v;n.e[4]=edges[e].e;int k=0;
             for (int x:{u,v}) for (int side:adj_[x]) if (side!=int(e)) {
                 n.side[k]=side;n.outer[k]=other(side,x);n.dir[k]=direction(side,n.outer[k]);n.e[k]=edges[side].e;++k;
