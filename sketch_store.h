@@ -6,7 +6,8 @@
 #include "bindash_components.h"
 #include "flank_sketch.h"
 #include "UnionFind.h"
-#include "kseq.h"
+#include "fasta_reader.h"
+#include "phylip_rows.h"
 #include <zlib.h>
 #include <omp.h>
 #include <algorithm>
@@ -24,7 +25,6 @@
 #include <string>
 #include <vector>
 
-KSEQ_INIT(gzFile, gzread)
 #include "core_flanks.h"
 
 namespace rabbit_tree {
@@ -40,6 +40,7 @@ protected:
     std::vector<rabbit_tree::FlankSketch> flanks_;
     std::unique_ptr<CoreFlanks> core_;
     uint32_t flank_bins_ = 0;
+    uint64_t flank_samples_ = 0;
     std::vector<uint32_t> flank_components_;
     double flank_threshold_ = 0;
     uint32_t min_shared_ = 0;
@@ -118,28 +119,26 @@ public:
         {
             Sketch::BinDash scratch(groups_, k_, 16, seed_);
             std::vector<uint16_t> values(bins_);
+            FastaReader::Lease lease; // one reader per thread, kept from input to input
+            FastaReader& reader = lease.reader();
+            reader.prepare();
             #pragma omp for schedule(dynamic)
             for (size_t i = 0; i < paths.size(); ++i) {
-                gzFile file = nullptr;
-                kseq_t* seq = nullptr;
                 try {
                     auto& sketch = indexed ? builder->scratch(k_, seed_) : scratch;
                     if (!indexed) sketch.reset();
-                    file = gzopen(paths[i].c_str(), "r");
-                    if (!file) throw std::runtime_error("cannot open " + paths[i]);
-                    seq = kseq_init(file);
+                    if (!reader.open(paths[i])) throw std::runtime_error("cannot open " + paths[i]);
                     int length;
                     uint64_t total = 0;
-                    while ((length = kseq_read(seq)) >= 0) {
-                        sketch.update(seq->seq.s, uint64_t(length)); total += length;
+                    while ((length = reader.next()) >= 0) {
+                        sketch.update(reader.bases(), uint64_t(length)); total += length;
                     }
                     if (length < -1 || !total) throw std::runtime_error("invalid/empty FASTA " + paths[i]);
                     metadata_[i].totalSeqLength = total;
                     if (indexed) builder->finishSketch(sketch, uint32_t(i));
                     else sketch.finishInto(values.data(), packed_.data() + i * words_);
                 } catch (...) { errors[i] = std::current_exception(); }
-                if (seq) kseq_destroy(seq);
-                if (file) gzclose(file);
+                reader.close();
             }
         }
         for (const auto& error : errors) if (error) std::rethrow_exception(error);
@@ -217,38 +216,46 @@ public:
         std::vector<std::exception_ptr> errors(names.size());
         if (shared_core && bins_ > UINT32_MAX / 4) throw std::invalid_argument("Flank budget overflows");
         const uint32_t budget = shared_core ? 4 * bins_ : bins_;
-        #pragma omp parallel for num_threads(threads) schedule(dynamic)
-        for (size_t i = 0; i < names.size(); ++i) {
-            if (sizes[components[i]] == 1) continue;
-            gzFile file = nullptr;
-            kseq_t* seq = nullptr;
-            try {
-                auto& sketch = sketches[i];
-                sketch.reset(budget);
-                std::vector<uint8_t> repeated(budget);
-                const auto& path = metadata_[i].fileName;
-                file = gzopen(path.c_str(), "r");
-                if (!file) throw std::runtime_error("Cannot open " + path);
-                seq = kseq_init(file);
-                int length;
-                uint64_t total = 0;
-                while ((length = kseq_read(seq)) >= 0) {
-                    sketch.add_contig(seq->seq.s, length, (k_ + 1) / 2, seed_, repeated);
-                    total += length;
-                }
-                if (length < -1 || total != metadata_[i].totalSeqLength)
-                    throw std::runtime_error("Invalid or changed FASTA " + path);
-                sketch.finish(repeated);
-            } catch (...) { errors[i] = std::current_exception(); }
-            if (seq) kseq_destroy(seq);
-            if (file) gzclose(file);
-        }
-        for (const auto& error : errors) if (error) std::rethrow_exception(error);
         const uint32_t minimum = uint32_t(std::ceil(std::sqrt(double(budget))));
         std::unique_ptr<CoreFlanks> core;
+        flank_samples_ = 0;
+        for (size_t i = 0; i < names.size(); ++i) flank_samples_ += sizes[components[i]] > 1;
         if (shared_core) {
+            // Sketches are made and dropped component by component; only a
+            // component without a shared core keeps them for pairwise use.
             core = std::make_unique<CoreFlanks>();
-            core->build(sketches, metadata_, components, (k_ + 1) / 2, seed_, budget, minimum, threads);
+            core->build(sketches, metadata_, components, (k_ + 1) / 2, seed_, budget, minimum, threads, true);
+        } else {
+            #pragma omp parallel num_threads(threads)
+            {
+                std::vector<uint8_t> repeated;
+                std::vector<uint16_t> ranks;
+                #pragma omp for schedule(dynamic)
+                for (size_t i = 0; i < names.size(); ++i) {
+                    if (sizes[components[i]] == 1) continue;
+                    FastaReader::Lease lease;
+                    FastaReader& reader = lease.reader();
+                    try {
+                        auto& sketch = sketches[i];
+                        sketch.reset(budget);
+                        repeated.assign(budget, 0);
+                        ranks.assign(budget, UINT16_MAX);
+                        const auto& path = metadata_[i].fileName;
+                        if (!reader.open(path)) throw std::runtime_error("Cannot open " + path);
+                        int length;
+                        uint64_t total = 0;
+                        while ((length = reader.next()) >= 0) {
+                            sketch.add_contig(reader.bases(), length, (k_ + 1) / 2, seed_, repeated, ranks);
+                            total += length;
+                        }
+                        if (length < -1 || total != metadata_[i].totalSeqLength)
+                            throw std::runtime_error("Invalid or changed FASTA " + path);
+                        sketch.finish(repeated);
+                    } catch (...) { errors[i] = std::current_exception(); }
+                    reader.close();
+                }
+            }
+            for (const auto& error : errors) if (error) std::rethrow_exception(error);
         }
         flank_components_ = components;
         min_shared_ = minimum;
@@ -257,10 +264,11 @@ public:
         flanks_ = std::move(sketches);
         core_ = std::move(core);
     }
+    // Shared core windows of one assembly (32 two-bit bases per word); null without a core.
+    const std::vector<uint64_t>* core_row(uint32_t i) const { return core_ ? &core_->row(i) : nullptr; }
     std::map<std::string, uint64_t> flank_stats() const {
         std::map<std::string, uint64_t> stats;
-        stats["samples_sketched"] = std::count_if(flanks_.begin(), flanks_.end(),
-            [](const rabbit_tree::FlankSketch& s) { return !s.keys.empty(); });
+        stats["samples_sketched"] = flank_samples_;
         stats["arm_bases"] = (k_ + 1) / 2;
         stats["middle_bases"] = uint32_t(rabbit_tree::FlankSketch::middle_bases);
         stats["bins"] = flank_bins_;
@@ -285,23 +293,9 @@ public:
     void matrix(const std::string& path, const std::vector<uint32_t>& ids, int threads) {
         if (threads <= 0) throw std::invalid_argument("invalid thread count");
         check(ids);
-        std::ofstream output(path);
-        if (!output) throw std::runtime_error("cannot create PHYLIP matrix");
-        output << ids.size() << '\n' << std::setprecision(17);
-        const size_t batch = 128, n = ids.size();
-        std::vector<double> buffer(batch * n);
-        for (size_t begin = 0; begin < n; begin += batch) {
-            const size_t end = std::min(n, begin + batch);
-            #pragma omp parallel for num_threads(threads) schedule(dynamic)
-            for (size_t i = begin; i < end; ++i)
-                for (size_t j = 0; j < i; ++j) buffer[(i-begin)*n+j] = distance(ids[i], ids[j]);
-            for (size_t i = begin; i < end; ++i) {
-                output << names[ids[i]];
-                for (size_t j = 0; j < i; ++j) output << '\t' << buffer[(i-begin)*n+j];
-                output << '\n';
-            }
-        }
-        if (!output) throw std::runtime_error("PHYLIP matrix write failed");
+        const size_t n = ids.size();
+        write_lower_phylip(path, n, [&](size_t i) -> const std::string& { return names[ids[i]]; },
+                           [&](size_t i, size_t j) { return distance(ids[i], ids[j]); }, threads);
         pair_evaluations_ += n * (n-1) / 2;
     }
     void save_packed(const std::string& path) const {

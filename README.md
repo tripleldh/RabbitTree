@@ -36,14 +36,177 @@ BinDash 连通分量中建立采样锚点索引，重新扫描组装，找回每
 不足时退回成对双侧匹配，远缘样本对仍使用 BinDash 距离。此模式增加 FASTA 扫描和
 内存开销；共同位置可能随分量的多样性减少，需要分别评价近缘和跨类群数据。
 
+`--distance-model auto` 由 Sketch 分组决定距离：全部组装落在同一个阈值分组时使用
+`flanks-core`，否则使用 `mash`。`summary.json` 的 `distance_model` 记录实际采用的模型，
+`sketch_groups` 记录分组数。建立了索引的运行还会写出 `components.tsv`，列出每个组装的
+分组编号以及是否进入骨架。
+
+`--backbone-rule cover` 让每个 Sketch 分组至少有一个骨架样本：骨架大小取
+`--backbone-size` 与分组数中的较大值，样本数低于默认预算时同样先选骨架再放置。
+`--evidence-alignment markers.faa`（配合 `--evidence-type protein|dna`）读取与清单同序的
+比对，用其中的 p-distance 代替 Sketch 距离来计算骨架 DNJ 矩阵和放置距离。分组和骨架
+成员仍只由 Sketch 决定；距离按需从比对计算，不保存 n×n 矩阵。
+
+## 分层 Sketch 树：分组、代表与组内子树
+
+`--group-resolution flanks-core|mash` 切换到分层流程：每个 BinDash 阈值分组恰好选一个
+代表组成骨架，其余成员不进入骨架。多成员分组的子树由组内距离（`flanks-core` 为分组
+共同的双侧序列位置，`mash` 为 BinDash 距离）单独建立：两个成员直接成对，三个以上用
+DNJ；再用最小二乘放置把最近的组外代表（按 BinDash 距离）放到未定根的组内树上，以此
+定根。子树挂在该组代表的叶上，代表叶原来的枝成为承载整组的枝。组内关系因此不依赖
+代表树的精修，代表树的似然工作量只随分组数而不随组装数增长。
+
+- `--stage groups`：只做 Sketch、分组和组内子树。`components.tsv` 在分组完成后立即
+  原子写出（`index/taxon/component/backbone`），`group_trees.tsv`（`representative/size/newick`）
+  在组内子树完成后写出。只有一个分组时 `tree.nwk` 就是完整树。
+- `--stage backbone --components-file components.tsv --evidence-alignment markers.faa`：
+  读取既有分组，用比对 p-distance 建代表树 `backbone.nwk`。比对可以覆盖全部组装
+  （清单顺序），也可以只含代表（升序的清单顺序）；成员从不需要标记。
+- `--group-alignments 1`（配合 `flanks-core`）：为每个至少四个成员的分组写出组内有差异的
+  共同列（`groups/groups/g<id>.fna`）、组外距离（`g<id>.outside`）和 `group_refine.tsv`，
+  供实验性的组内似然精修使用。
+- 默认 `--stage all`：Sketch 距离下的完整分层树 `tree.nwk`。
+- `group_graft.py --tree refined.nwk --group-trees group_trees.tsv --output tree.nwk`
+  把子树挂回（精修后的）代表树。
+
+## Sketch 架构下的高精度路线
+
+```bash
+make -j rabbittree rabbittree-ml-refine
+python sketch_marker_tree.py --manifest /path/to/taxa.tsv --output /path/to/new-result \
+  --dnj /path/to/ccphylo --hmmer /path/to/hmmer/bin --threads 128
+```
+
+Sketch 先决定分组、代表和路线：
+
+1. `rabbittree --stage groups --group-resolution flanks-core` 构建 Sketch 与分组，并行建
+   组内子树。
+2. 只有一个分组（例如同一物种的菌株）：组内子树就是完整树，不提取标记。两个分组：
+   两个代表成对，同样不提取标记，整棵树使用 Sketch 距离。
+3. 三个及以上分组：分组一出来就只对代表提取 31 个细菌标记（与组内子树的构建重叠），
+   密码子比对翻译成氨基酸（`marker_protein.py`），`rabbittree --stage backbone` 用氨基酸
+   p-distance 建代表树的 DNJ。
+4. `rabbittree-ml-refine --type protein` 只在代表树上做 LG+Γ4 并行 NNI，随后做半径 4 的
+   SPR（`--spr-radius 0` 关闭）；NNI 收敛时的树另存为 `refined_nni.nwk`。
+5. `group_graft.py` 把组内子树挂回，得到 `tree.nwk`；同一次运行的 NNI 阶段树写为
+   `tree_nni_stage.nwk`，便于配对比较。
+
+`metrics.json` 记录路线、FASTA 到树的耗时和各阶段的起止时间。分组阶段与标记提取
+重叠，各阶段耗时不能相加。`--route sketch` 完全不用标记（对照），`--no-refine` 停在
+代表树之后。推断不读取参考树或分类信息，也不调用 IQ-TREE。
+
+### 代表标记的提取
+
+`sketch_marker_tree.py` 以 `--markers-only --profile-context --uniform-posterior
+--codon-positions 12` 调用 `marker_pipeline.py`，只处理各分组的代表：
+
+- **位置索引与候选窗口**（`marker_seed.cpp`）。参考 DNA 的种子默认读取六个密码子的前两位
+  （`--seed 11011011011011011`），同一条对角线带内至少三个种子成链，并要求这条链在
+  整份组装上按随机匹配出现的期望次数低于 `--seed-chance`。窗口两侧保留一个 profile
+  `MAXL` 的真实上下文。相同 DNA 的窗口只检索一次。仍缺显著命中的标记再用较短的种子
+  （`--sensitive-seed`）找一遍。
+- **profile 检索**。窗口按估计的工作量（profile 列数 × 碱基数，加上每个真实位点的比对
+  代价）分批交给 `nhmmer`，大的先跑。同时运行的进程受 `--dp-memory-gib`（入口默认 24）
+  约束：长 profile 的动态规划矩阵受内存带宽限制，放更多进程并行反而更慢。
+- **整份组装的回退检索**。窗口里没有命中、或命中贴着窗口边界的（组装，标记）对，在
+  原始 contig 上重新检索；预计耗时长的组装按整条 contig 切成几份并行。
+- **比对**。默认（`--marker-alignment search`）直接使用 `nhmmer` 为每个命中给出的
+  profile 比对和后验概率，不再提取序列交给 `hmmalign` 重新比对；
+  `--marker-alignment hmmalign` 保留原来的做法。两种比对约有 0.6% 的单元格不同
+  （没有碱基被改写，只是个别位置是否达到后验 9/* 的取舍不同），命中与取舍规则完全
+  一样。参考评分的变化在搜索噪声之内，见下表。
+- 比对写完即写出 `pipeline/markers.ready`，入口随即开始翻译和建树；`calls.json`、
+  `hits.json` 等审计文件在后台继续写。
+
+| 面板 | `hmmalign` 四元组不一致 / nRF | `search` 四元组不一致 / nRF | FASTA 到树（秒，`hmmalign` → `search`） |
+| --- | --- | --- | --- |
+| development1000（开发） | 1.965% / 0.1667 | 1.965% / 0.1667 | 30.9 → 27.7 |
+| new_assemblies1000（开发） | 7.491% / 0.2429 | 8.188% / 0.2714 | 24.6 → 20.7 |
+| original10000（验证） | 5.919% / 0.2764 | 5.778% / 0.2736 | 175.3 → 151.4 |
+| holdout10000（留出，定稿后各跑一次） | 3.626% / 0.2821 | 3.630% / 0.2811 | 172.8 → 145.6 |
+
+new_assemblies1000 的参考树只有 143 个叶，差别是四条分支；在该面板上，新比对得到的树
+在**两种**比对下的似然都更高（旧比对下高 114 个对数单位），差别来自搜索落点而不是比对
+质量。耗时是同一台 128 核机器在有其他负载时的单次结果，包含进程树 PSS 采样；峰值
+PSS 约 23 GiB（`nhmmer` 约 17 GiB，与分组阶段重叠）。
+
+### 实现上与性能有关的几点
+
+- **线程自带工作内存。** 多线程进程里，glibc 的线程 arena 每次只把堆扩大几页
+  （`mprotect`），大块内存则反复 `mmap`/`munmap`；这些调用都要独占进程的地址空间锁，
+  会挡住其他线程的缺页，CPU 被抢占时尤其明显。种子扫描因此让每个线程在开工前取好
+  读取缓冲区和锚点数组，稳定阶段不再调用分配器，保留的窗口写进成块的存储，结束后由
+  一个线程统一释放（original10000 的 2,882 个代表：单独扫描 3.6 → 2.0 秒，与 128 线程的
+  分组阶段重叠时 11.9 → 2.9 秒，结果逐字节相同）。`fasta_reader.h` 把同样的每线程读取器用于
+  Sketch、双侧序列采样和序列提取。
+- **分配器设置**（`allocator.h`，`rabbittree` 与 `rabbittree-ml-refine` 启动时调用）：
+  堆一次成形、32 MiB 以下的块取自堆、成片归还。10,000 个组装的分组阶段系统时间
+  150–210 → 约 80 秒，缺页 310–380 万 → 约 200 万，分组结果在 5.9 秒（原 7.0–7.8 秒）
+  写出，常驻内存峰值 5.50 → 5.55 GiB，输出相同。
+- **距离矩阵的文本**（`phylip_rows.h`）按行并行格式化后顺序写出，2,882 个代表的矩阵
+  1.75 → 0.2 秒，文件逐字节相同。
+- 试过但没有采用的做法：小任务与长 profile 抢占并行（CPU +34%，耗时 +9%）、给分组
+  进程降优先级、精修结束时跳过析构、对消息存储请求大页或按 NUMA 节点交错放置
+  （均无稳定收益）。精修阶段受缓存与内存带宽限制：64 个线程挤在一个插槽上时耗时翻倍。
+
+组内关系只来自该组的共同双侧序列位置，用组内 DNJ 建树。分组很大时共同位置会随组内
+多样性减少，而且 DNJ 对近乎相同的菌株不稳定：AF29 单独输入时与参考完全一致；与另外
+95 株同属分组的 E. coli 混在一起时，诱导子树有约 3% 的四元组不一致。
+
+`--group-refine`（实验选项，默认关闭）在每个至少四个成员的分组上，用该组共同位置里
+有差异的列做 GTR+Γ4 似然精修（`rabbittree --group-alignments 1` 写出这些列，
+`rabbittree-ml-refine --type dna --constant-sites N --outside FILE` 精修并按最近的组外
+谱系定根；分组很大时均匀抽取列以限制内存）。它与标记提取重叠运行，不增加 FASTA 到树
+的耗时，合计似然（含枝长重估）大幅上升（第一批面板约 +6.1 万），失败的分组保留 DNJ 子树并记入
+`metrics.json`。但在唯一有参考的近缘数据 AF29 上结果并不一致：单独输入 0% → 0.69%，
+混入 95 株同属基因组时 2.96% → 7.06%；去掉常量位点校正时混合输入为 0.69%，说明组内
+拓扑对速率模型很敏感。证据不足以设为默认，两个 1,000 组装面板的参考评分不变。
+
+## 原生似然精修 `rabbittree-ml-refine`
+
+```bash
+make -j rabbittree-ml-refine
+make check-ml
+./rabbittree-ml-refine --alignment protein_markers.faa --type protein \
+  --tree backbone/tree.nwk --output refined.nwk --report refine.json --threads 64
+```
+
+`ml_model.h`、`ml_engine.h`、`ml_search.h` 是不依赖外部似然库的 C++17/OpenMP 实现，
+DNA（GTR+Γ4，经验碱基频率）和蛋白（LG+Γ4）共用同一套代码：
+
+- 可逆模型做特征分解；四个 Gamma 类别分别保存二的整数次幂缩放指数。
+- 整树似然按位点分块并行，保存每个内部节点两个方向的消息；枝长用谱系数做带保护的
+  牛顿迭代，整树 Jacobi 更新只在完整似然上升时接受。
+- NNI 每轮先用中央枝筛选全部内枝，再对候选的原连接和替代连接重新拟合五条局部枝，
+  并行挑选互不冲突的换枝，整树复核后接受，未改善则减半或回滚。后续轮只重筛被改动
+  区域附近的内枝；同一邻域已经判负且筛选分数未变的候选不再重复拟合。
+- 可选 SPR：在给定半径内按中点插入做惰性评分，对排名靠前的候选精确拟合三条枝，
+  同样成批复核；第一轮扫描全部子树，之后只重扫上一轮改动可达的子树。
+- 起始树中的多分叉用最短枝长展开成二叉，数量记在报告的 `resolved_polytomy_edges`。
+- `--checkpoint-tree FILE` 保存 NNI 收敛（SPR 之前）的树；`--converge X` 在一轮 NNI+枝长平滑的
+  相对似然增益低于 X 时停止外层循环（默认 0，跑到没有 NNI 被接受）；`--model-sites N`
+  限定模型参数拟合所用的位点数（0 为自动：DNA 4,096，蛋白 2,048）。
+- 线程数不影响结果。每条内枝的两个方向各保存一条消息（每个位点 4 个类别 × 20 个状态的
+  单精度向量和缩放指数）：504 个叶、约 6,850 个位点模式时 2.1 GiB，2,882 个叶时 12.6 GiB。
+
+`make check-ml` 用独立的祖先状态穷举、与 `dna_site_model.h` 的数值对照、局部与整树
+似然的一致性、线程确定性以及模拟数据上的拓扑恢复来检查实现。报告中的时间从缓存的
+比对开始，不是 FASTA 到树耗时。似然提高不保证与参考分类更一致。
+
 ## 代码范围
 
 | 入口或模块 | 内容 |
 | --- | --- |
 | `rabbittree.cpp`、`sketch_store.h`、`placement.h` | C++ 主流程、BinDash 距离内核、均衡骨架选样与距离放置 |
+| `alignment_evidence.h` | 从比对按需计算 p-distance，供 Sketch 骨架的 DNJ 与放置使用 |
+| `group_trees.h`、`group_alignment.h`、`group_graft.py` | 分层 Sketch 树：组内子树的最小二乘定根、挂接、组内有差异列的提取，以及精修后的文本挂接 |
+| `sketch_marker_tree.py`、`marker_protein.py` | Sketch 架构下的高精度路线入口；密码子比对翻译为氨基酸 |
+| `ml_model.h`、`ml_engine.h`、`ml_search.h`、`ml_refine.cpp` | 原生 DNA/蛋白似然引擎、并行 NNI 与 SPR、`rabbittree-ml-refine` 入口 |
 | `flank_sketch.h`、`core_flanks.h` | 双侧序列采样、唯一锚点检索和分量共同位置恢复 |
+| `fasta_reader.h`、`allocator.h`、`phylip_rows.h` | 每线程复用的 FASTA 读取器、多线程程序的分配器设置、并行格式化的 PHYLIP 距离矩阵 |
+| `marker_seed.cpp` | 标记位置索引与种子扫描、窗口存储与去重、序列提取与按 contig 切分、`nhmmer` 命中比对的读取、位运算距离计数 |
 | `run.py` | 共用 C++ Sketch 内核的 Python 实验入口，可调用 APPLES-2 重放历史骨架实验 |
-| `marker_pipeline.py` | 独立标记实验的 DNA 位置索引、核苷酸 profile 检索、部分命中回填、密码子相位筛选、位运算 p-distance、全量 DNJ |
+| `marker_pipeline.py` | 标记前端：DNA 位置索引、按内存预算调度的核苷酸 profile 检索、整份组装回退、部分命中回填、密码子相位筛选；独立运行时还做位运算 p-distance 和全量 DNJ |
 | `pooled_fasta.py` | 31 个核苷酸标记的完整 B 流程，包含 DNJ 和局部拓扑精修 |
 | `marker_budget.py` | 固定预算 single/paired NNI 与较宽 wide 候选对照 |
 | `marker_nni_audit.py`、`marker_local_refit.py` | 全树双 NNI 离线评分、首个淘汰阶段追踪与固定局部范围的数值重拟合；不作为默认精修 |

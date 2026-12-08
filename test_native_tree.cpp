@@ -1,5 +1,8 @@
+#include "alignment_evidence.h"
 #include "backbone_selection.h"
 #include "flank_sketch.h"
+#include "group_alignment.h"
+#include "group_trees.h"
 #include "placement.h"
 #include "sketch_store.h"
 
@@ -132,54 +135,61 @@ static void check_window_visitor() {
     }
 }
 
-static void check_core_key_upper_bounds() {
+static void check_core_key_index() {
     using Wide = unsigned __int128;
     const Wide space = Wide(1) << 64;
     std::mt19937_64 random(43085);
-    const std::vector<uint64_t> candidates{
+    std::vector<uint64_t> candidates{
         0, 3, (UINT64_C(1) << 61) + 5, (UINT64_C(1) << 63) + 17, UINT64_MAX - 1};
-    for (uint32_t bins : {1U, 3U, 8U, 1024U}) {
-        detail::FlankKeyUpperBounds filter;
-        filter.reset(candidates, bins);
+    // More than eight candidates in one bin take the binary-search path.
+    for (uint64_t i = 0; i < 40; ++i) candidates.push_back((UINT64_C(1) << 62) + 7 * i * i + 11);
+    std::sort(candidates.begin(), candidates.end());
+    for (uint32_t bins : {1U, 3U, 8U, 1024U, 65536U}) {
+        detail::FlankKeyIndex index;
+        index.reset(candidates, bins);
+        require(index.size() == candidates.size(), "Core index lost candidates");
         // Independent interval oracle: the first integer in bin b is
         // ceil(b * 2^64 / bins). Do not reuse the implementation's multiply-
         // high bin calculation, including for non-power-of-two budgets.
-        std::vector<uint64_t> starts(bins), upper(bins, 0), probes{0, 1, UINT64_MAX - 1, UINT64_MAX};
+        std::vector<uint64_t> starts(bins), probes{0, 1, UINT64_MAX - 1, UINT64_MAX};
         for (uint32_t bin = 0; bin < bins; ++bin) {
             const Wide first = (space * bin + bins - 1) / bins;
             const Wide end = (space * (bin + 1) + bins - 1) / bins;
             starts[bin] = uint64_t(first);
-            probes.push_back(uint64_t(first));
-            probes.push_back(uint64_t(end - 1));
-            for (auto key : candidates)
-                if (Wide(key) >= first && Wide(key) < end) upper[bin] = std::max(upper[bin], key);
+            if (bins <= 1024) { probes.push_back(uint64_t(first)); probes.push_back(uint64_t(end - 1)); }
         }
         for (auto key : candidates) {
             probes.push_back(key);
-            probes.push_back(key); // Every repeat of an accepted locus must survive.
             if (key) probes.push_back(key - 1);
             if (key != UINT64_MAX) probes.push_back(key + 1);
-            require(filter.allows(key), "Upper-bound filter rejected an indexed key");
         }
         for (unsigned i = 0; i < 1000; ++i) probes.push_back(random());
-        const std::set<uint64_t> exact(candidates.begin(), candidates.end());
-        std::map<uint64_t, size_t> unfiltered_counts, filtered_counts;
+        uint64_t previous_key = 0; FlankSketch::Slot previous{0, 0}; bool first_probe = true;
+        std::sort(probes.begin(), probes.end());
         for (auto key : probes) {
             const size_t bin = size_t(std::upper_bound(starts.begin(), starts.end(), key) - starts.begin() - 1);
-            require(filter.allows(key) == (key <= upper[bin]), "Hash range upper bound differs from interval oracle");
-            if (exact.count(key)) ++unfiltered_counts[key];
-            if (filter.allows(key) && exact.count(key)) ++filtered_counts[key];
+            const auto slot = FlankSketch::slot(key, bins);
+            require(slot.bin == bin, "Hash range bin differs from interval oracle");
+            if (!first_probe && previous.bin == slot.bin && previous_key <= key)
+                require(previous.rank <= slot.rank, "Position inside a bin must not decrease with the key");
+            previous = slot; previous_key = key; first_probe = false;
+            const auto expected = std::lower_bound(candidates.begin(), candidates.end(), key);
+            const size_t position = expected != candidates.end() && *expected == key
+                ? size_t(expected - candidates.begin()) : detail::FlankKeyIndex::npos;
+            require(index.find(key) == position, "Core index lookup differs from sorted-search oracle");
         }
-        require(unfiltered_counts == filtered_counts, "Upper-bound filter changed exact occurrence counts");
-        require(!filter.allows(UINT64_MAX), "Hash maximum above retained keys should be rejected");
-        filter.reset({UINT64_MAX}, bins);
-        require(filter.allows(UINT64_MAX), "Numeric hash maximum mishandled at last-bin boundary");
-        filter.reset({}, bins);
-        require(filter.allows(0) && !filter.allows(1) && !filter.allows(UINT64_MAX),
-                "Empty bins must have zero upper bounds, with exact lookup resolving key zero");
-        filter.reset({0}, bins);
-        require(filter.allows(0) && !filter.allows(1), "Zero is a valid candidate hash");
+        index.reset({UINT64_MAX}, bins);
+        require(index.find(UINT64_MAX) == 0 && index.find(UINT64_MAX - 1) == detail::FlankKeyIndex::npos,
+                "Numeric hash maximum mishandled at last-bin boundary");
+        index.reset({}, bins);
+        require(index.find(0) == detail::FlankKeyIndex::npos && index.find(UINT64_MAX) == detail::FlankKeyIndex::npos,
+                "Empty index must find nothing");
+        index.reset({0}, bins);
+        require(index.find(0) == 0 && index.find(1) == detail::FlankKeyIndex::npos, "Zero is a valid candidate hash");
     }
+    bool rejected = false;
+    try { detail::FlankKeyIndex index; index.reset({5, 5}, 4); } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "Core index accepted repeated candidates");
 }
 
 static void check_core_flanks(const std::string& scratch_dir) {
@@ -357,11 +367,147 @@ static void check_placement(const std::string& scratch_dir) {
             "Lost the backbone leaf at a zero-distance placement");
 }
 
+static void check_alignment_evidence(const std::string& scratch_dir) {
+    const std::string path = scratch_dir + "/evidence.faa";
+    // 70 columns cross the 64-column block boundary of the distance kernel.
+    std::string a(70, 'A'), b(70, 'A'), c(70, '-');
+    b[0] = 'R'; b[65] = 'W'; b[10] = '-'; b[11] = 'X';   // two mismatches, two unobserved columns
+    a[20] = 'a';                                          // lower case is the same residue
+    { std::ofstream out(path); out << ">x\n" << a.substr(0, 30) << "\n" << a.substr(30) << "\n>y\n" << b << "\n>z\n" << c << "\n"; }
+    const std::vector<std::string> labels{"x", "y", "z"};
+    const auto evidence = AlignmentEvidence::read(path, labels, true);
+    require(evidence.size() == 3 && evidence.columns() == 70, "Evidence alignment dimensions differ");
+    require(std::abs(evidence.distance(0, 1) - 2.0 / 68.0) < 1e-15 && evidence.distance(1, 0) == evidence.distance(0, 1),
+            "Evidence p-distance must count mismatches over jointly observed columns");
+    require(evidence.distance(0, 0) == 0 && evidence.distance(0, 2) == 1, "Identical rows are 0; rows sharing nothing are 1");
+    bool rejected = false;
+    try { AlignmentEvidence::read(path, {"y", "x", "z"}, true); } catch (const std::runtime_error&) { rejected = true; }
+    require(rejected, "Evidence rows must follow the manifest order");
+    const std::string matrix = scratch_dir + "/evidence.phy";
+    evidence.matrix(matrix, {0, 1}, labels, 2);
+    std::ifstream in(matrix); std::string line; std::getline(in, line);
+    require(line == "2", "Evidence matrix header differs");
+    std::getline(in, line); require(line == "x", "First PHYLIP row has no distances");
+    std::getline(in, line); require(line.rfind("y\t0.0294117647", 0) == 0, "Evidence matrix value differs");
+}
+
+// Path length between two leaves of a (rooted or rerooted) BackboneTree.
+static double leaf_distance(const BackboneTree& t, const std::string& a, const std::string& b) {
+    auto climb = [&](int node) {
+        std::vector<std::pair<int, double>> path;
+        double total = 0;
+        for (; node >= 0; node = t.nodes[node].parent) { path.push_back({node, total}); total += t.nodes[node].length; }
+        return path;
+    };
+    const auto pa = climb(t.tips.at(a)), pb = climb(t.tips.at(b));
+    for (const auto& x : pa) for (const auto& y : pb) if (x.first == y.first) return x.second + y.second;
+    throw std::runtime_error("Leaves are not connected");
+}
+
+static void check_group_trees(const std::string& scratch_dir) {
+    const auto path = scratch_dir + "/group.nwk";
+    // Rooted binary tree: rerooting must suppress the old degree-two root.
+    std::ofstream(path) << "((A:1,B:2):2,(C:1,D:3):4);\n";
+    const auto base = BackboneTree::read(path);
+    const std::vector<std::string> names{"A", "B", "C", "D"};
+    for (const auto& which : {std::make_pair("A", 0.5), std::make_pair("D", 3.0), std::make_pair("C", 0.0)}) {
+        const auto moved = rerooted(base, base.tips.at(which.first), which.second);
+        require(moved.tips.size() == 4, "Rerooting lost a leaf");
+        for (size_t i = 0; i < 4; ++i)
+            for (size_t j = 0; j < i; ++j)
+                require(std::abs(leaf_distance(moved, names[i], names[j]) - leaf_distance(base, names[i], names[j])) < 1e-12,
+                        "Rerooting changed a leaf-to-leaf distance");
+        const auto& root = moved.nodes[0];
+        require(root.children.size() == 2, "The new root must sit on one edge");
+        size_t internal = 0;
+        for (const auto& node : moved.nodes)
+            if (node.parent >= 0 && !node.children.empty()) {
+                ++internal;
+                require(node.children.size() == 2, "A degree-two node survived rerooting");
+            }
+        require(internal == 2, "A four-leaf binary tree has two internal nodes besides the root");
+    }
+    const auto at_a = rerooted(base, base.tips.at("A"), 0.25);
+    bool tip_below_root = false;
+    for (int c : at_a.nodes[0].children)
+        if (at_a.nodes[c].name == "A") tip_below_root = std::abs(at_a.nodes[c].length - 0.25) < 1e-12;
+    require(tip_below_root, "The root must sit `distal` above the child");
+
+    std::ofstream(path) << "((X:1,Y:2):1,Z:3);\n";
+    auto host = BackboneTree::read(path);
+    std::ofstream(path) << "((a:1,b:1):1,c:2);\n";
+    graft(host, host.tips.at("Y"), BackboneTree::read(path));
+    std::ofstream(path) << host.newick() << "\n";
+    const auto grown = BackboneTree::read(path);
+    require(grown.tips.size() == 5 && !grown.tips.count("Y"), "Grafting must replace the representative leaf");
+    require(std::abs(leaf_distance(grown, "X", "a") - 5) < 1e-12 && std::abs(leaf_distance(grown, "c", "Z") - 8) < 1e-12 &&
+            std::abs(leaf_distance(grown, "a", "b") - 2) < 1e-12, "Grafted distances differ");
+
+    // Group of three, outside lineage attached 0.5 above C: the group is rooted on C's edge.
+    std::ofstream(path) << "(A:1,B:1,C:2);\n";
+    const GroupDnj fixed = [&](const std::vector<std::string>&, const std::vector<double>&) { return BackboneTree::read(path); };
+    const std::vector<std::string> trio{"A", "B", "C"};
+    const auto rooted = group_tree(trio, {2, 3, 3}, {2.7, 2.7, 0.7}, fixed);
+    require(std::abs(leaf_distance(rooted, "A", "C") - 3) < 1e-9 && std::abs(leaf_distance(rooted, "A", "B") - 2) < 1e-9,
+            "Group tree distances differ");
+    bool tip = false;
+    for (int c : rooted.nodes[0].children)
+        if (rooted.nodes[c].name == "C") tip = std::abs(rooted.nodes[c].length - 0.5) < 1e-9;
+    require(tip, "Least-squares rooting must follow the nearest outside lineage");
+    const auto unrooted = group_tree(trio, {2, 3, 3}, {}, fixed);
+    require(unrooted.nodes[0].children.size() == 3, "Without an outside lineage the DNJ tree is kept");
+    const auto cherry = group_tree({"P", "Q"}, {0.4}, {0.1, 0.2}, fixed);
+    require(cherry.tips.size() == 2 && std::abs(leaf_distance(cherry, "P", "Q") - 0.4) < 1e-12 &&
+            std::abs(cherry.nodes[cherry.tips.at("P")].length - 0.2) < 1e-12, "Two members form a cherry");
+}
+
+static void check_group_alignment_and_rooting(const std::string& scratch_dir) {
+    // Three words of 32 bases: member rows differ at word 0 position 0, word 1 position 5 and word 2 position 31.
+    auto word = [](std::initializer_list<std::pair<int, int>> bases) {
+        uint64_t value = 0;
+        for (auto [position, base] : bases) value |= uint64_t(base) << (2 * position);
+        return value;
+    };
+    const std::vector<uint64_t> a{word({{0, 0}, {1, 1}}), word({{5, 2}}), word({{31, 3}, {2, 2}})},
+                                b{word({{0, 1}, {1, 1}}), word({{5, 2}}), word({{31, 3}, {2, 2}})},
+                                c{word({{0, 1}, {1, 1}}), word({{5, 3}}), word({{31, 0}, {2, 2}})},
+                                d{word({{0, 0}, {1, 1}}), word({{5, 3}}), word({{31, 3}, {2, 2}})};
+    const auto all = variable_columns({&a, &b, &c, &d}, 100, 1);
+    require(all.columns == 96 && all.variable == 3 && all.rows.size() == 4, "Variable-column bookkeeping differs");
+    require(all.rows[0] == "AGT" && all.rows[1] == "CGT" && all.rows[2] == "CTA" && all.rows[3] == "ATT",
+            "Variable core columns differ");
+    const auto thinned = variable_columns({&a, &b, &c, &d}, 2, 2);
+    require(thinned.variable == 3 && thinned.rows[0].size() == 2 && thinned.rows[0] == "AG",
+            "Thinning must keep evenly spaced varying columns in order");
+    bool rejected = false;
+    try { const std::vector<uint64_t> shorter{0}; variable_columns({&a, &shorter}, 10, 1); } catch (const std::invalid_argument&) { rejected = true; }
+    require(rejected, "Rows of different lengths must be rejected");
+
+    // Rooting a refined (unrooted) group tree by the distances of the nearest outside lineage.
+    const auto tree = scratch_dir + "/refined.nwk", outside = scratch_dir + "/refined.outside";
+    std::ofstream(tree) << "(A:1,B:1,C:2);\n";
+    std::ofstream(outside) << "A\t2.7\nB\t2.7\nC\t0.7\n";
+    root_by_outside(tree, outside);
+    const auto rooted = BackboneTree::read(tree);
+    bool at_c = false;
+    for (int child : rooted.nodes[0].children)
+        if (rooted.nodes[child].name == "C") at_c = std::abs(rooted.nodes[child].length - 0.5) < 1e-9;
+    require(rooted.nodes[0].children.size() == 2 && at_c && std::abs(leaf_distance(rooted, "A", "C") - 3) < 1e-9,
+            "Group tree was not rooted on the edge nearest the outside lineage");
+    std::ofstream(outside) << "A\t2.7\nB\t2.7\n";
+    rejected = false;
+    try { root_by_outside(tree, outside); } catch (const std::runtime_error&) { rejected = true; }
+    require(rejected, "Outside distances must cover every leaf");
+}
+
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
+    check_group_trees(argv[1]);
+    check_group_alignment_and_rooting(argv[1]);
+    check_alignment_evidence(argv[1]);
     check_windows();
     check_window_visitor();
-    check_core_key_upper_bounds();
+    check_core_key_index();
     check_core_flanks(argv[1]);
     check_selection();
     check_placement(argv[1]);

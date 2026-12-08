@@ -25,51 +25,78 @@ struct FlankSketch {
         return x ^ (x >> 31);
     }
 
+    // Position of a key inside the partition of the hash range into `bins`:
+    // the bin, and the 16 leading bits of its offset inside that bin. The
+    // offset is monotone in the key, so a small table of these 16-bit values
+    // rejects most keys before the 64-bit entry of the bin is loaded.
+    struct Slot { size_t bin; uint16_t rank; };
+    static Slot slot(uint64_t key, size_t bins) {
+        const unsigned __int128 product = static_cast<unsigned __int128>(key) * bins;
+        return {size_t(product >> 64), uint16_t(uint64_t(product) >> 48)};
+    }
+
+    // The window is [left arm][32 middle bases][right arm] on either strand.
+    // The three fields roll separately in 64-bit words: no wide shifts.
     template<class Visitor>
     static void visit_windows(const char* seq, size_t length, unsigned arm, uint64_t seed,
                               Visitor&& visit) {
-        using Wide = unsigned __int128;
+        static const struct Codes {
+            uint8_t value[256];
+            Codes() {
+                for (auto& x : value) x = 4;
+                value[uint8_t('A')] = value[uint8_t('a')] = 0; value[uint8_t('C')] = value[uint8_t('c')] = 1;
+                value[uint8_t('G')] = value[uint8_t('g')] = 2; value[uint8_t('T')] = value[uint8_t('t')] = 3;
+            }
+        } codes;
         const unsigned width = 2 * arm + middle_bases;
-        const unsigned arm_bits = 2 * arm;
-        const uint64_t mask = (uint64_t(1) << arm_bits) - 1;
-        Wide forward = 0, reverse = 0;
+        const unsigned arm_bits = 2 * arm, top = arm_bits - 2;
+        const uint64_t mask = arm_bits == 64 ? ~uint64_t(0) : (uint64_t(1) << arm_bits) - 1;
+        uint64_t left = 0, middle = 0, right = 0;       // forward strand
+        uint64_t rleft = 0, rmiddle = 0, rright = 0;    // reverse complement
         unsigned valid = 0;
         for (size_t i = 0; i < length; ++i) {
-            unsigned base;
-            switch (seq[i]) {
-                case 'A': case 'a': base = 0; break;
-                case 'C': case 'c': base = 1; break;
-                case 'G': case 'g': base = 2; break;
-                case 'T': case 't': base = 3; break;
-                default: forward = reverse = 0; valid = 0; continue;
-            }
-            forward = (forward << 2) | base;
-            reverse = (reverse >> 2) | (Wide(3 - base) << (2 * (width - 1)));
+            const uint64_t base = codes.value[uint8_t(seq[i])];
+            if (base > 3) { left = middle = right = rleft = rmiddle = rright = 0; valid = 0; continue; }
+            left = ((left << 2) | (middle >> 62)) & mask;
+            middle = (middle << 2) | (right >> top);
+            right = ((right << 2) | base) & mask;
+            rright = (rright >> 2) | ((rmiddle & 3) << top);
+            rmiddle = (rmiddle >> 2) | ((rleft & 3) << 62);
+            rleft = (rleft >> 2) | ((3 - base) << top);
             if (valid < width && ++valid < width) continue;
-            auto flanks = [&](Wide window) {
-                return ((uint64_t(window >> (arm_bits + 2 * middle_bases)) & mask) << arm_bits)
-                     | (uint64_t(window) & mask);
-            };
-            const uint64_t plus = flanks(forward), minus = flanks(reverse);
+            const uint64_t plus = (left << arm_bits) | right, minus = (rleft << arm_bits) | rright;
             if (plus == minus) continue;
             const uint64_t key = hash(std::min(plus, minus), seed);
             if (key == UINT64_MAX) continue;
-            visit(key, uint64_t((plus < minus ? forward : reverse) >> arm_bits));
+            visit(key, plus < minus ? middle : rmiddle);
         }
     }
 
+    // `ranks` is the 16-bit rejection table of this sketch (see slot()),
+    // `repeated` its copy flags; both are scratch owned by the caller.
     void add_contig(const char* seq, size_t length, unsigned arm, uint64_t seed,
-                    std::vector<uint8_t>& repeated) {
+                    std::vector<uint8_t>& repeated, std::vector<uint16_t>& ranks) {
+        const size_t bins = keys.size();
+        uint16_t* const rank = ranks.data();
         visit_windows(seq, length, arm, seed, [&](uint64_t key, uint64_t middle) {
-            const size_t bin = size_t((static_cast<unsigned __int128>(key) * keys.size()) >> 64);
-            if (key < keys[bin]) {
-                keys[bin] = key;
-                middles[bin] = middle;
-                repeated[bin] = 0;
-            } else if (key == keys[bin]) {
-                repeated[bin] = 1;
+            const Slot at = slot(key, bins);
+            if (at.rank > rank[at.bin]) return;
+            if (key < keys[at.bin]) {
+                keys[at.bin] = key;
+                middles[at.bin] = middle;
+                repeated[at.bin] = 0;
+                rank[at.bin] = at.rank;
+            } else if (key == keys[at.bin]) {
+                repeated[at.bin] = 1;
             }
         });
+    }
+    void add_contig(const char* seq, size_t length, unsigned arm, uint64_t seed,
+                    std::vector<uint8_t>& repeated) {
+        std::vector<uint16_t> ranks(keys.size());
+        for (size_t bin = 0; bin < keys.size(); ++bin)
+            ranks[bin] = keys[bin] == UINT64_MAX ? UINT16_MAX : slot(keys[bin], keys.size()).rank;
+        add_contig(seq, length, arm, seed, repeated, ranks);
     }
 
     void finish(const std::vector<uint8_t>& repeated) {

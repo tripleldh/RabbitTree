@@ -132,8 +132,8 @@ struct BackboneTree {
         }
     }
 
-    void write(const std::string& path) const {
-        std::ofstream out(path);
+    std::string newick() const {
+        std::ostringstream out;
         out << std::setprecision(17);
         struct Cursor { int id; size_t next; };
         std::vector<Cursor> stack{{0, 0}};
@@ -151,7 +151,13 @@ struct BackboneTree {
                 stack.pop_back();
             }
         }
-        out << ";\n";
+        out << ';';
+        return out.str();
+    }
+
+    void write(const std::string& path) const {
+        std::ofstream out(path);
+        out << newick() << "\n";
         out.close();
         if (!out) throw std::runtime_error("Cannot write placed tree");
     }
