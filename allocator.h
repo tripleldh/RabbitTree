@@ -34,4 +34,13 @@ inline void settle_allocator() {
 #endif
 }
 
+// Returns to the system what the stages that have ended freed. The heaps of
+// their threads keep it otherwise, and the next stage would lay its own
+// working memory out beside it.
+inline void settle_freed_memory() {
+#if defined(__GLIBC__)
+    malloc_trim(0);
+#endif
+}
+
 } // namespace rabbit_tree

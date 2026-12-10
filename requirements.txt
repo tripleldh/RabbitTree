@@ -1,4 +1,0 @@
-numpy>=1.24
-scipy>=1.10
-DendroPy>=4.6
-pybind11>=2.11

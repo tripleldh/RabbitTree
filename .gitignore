@@ -1,12 +1,10 @@
 # Source files and the runtime DNA marker resource.
 *
 !*/
-!*.py
 !*.cpp
 !*.h
 !*.md
 !LICENSE.txt
-!requirements.txt
 !Makefile
 !.gitignore
 !.gitattributes

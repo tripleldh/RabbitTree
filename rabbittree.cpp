@@ -1,577 +1,471 @@
+// rabbittree: a phylogenetic tree of bacterial assemblies that keeps the
+// Sketch architecture.
+//
+//   FASTA -> BinDash Sketch -> threshold groups (one representative per group)
+//         -> group subtrees from within-group distances (shared flank positions)
+//         -> [--group-refine, experimental] DNA likelihood refinement of every
+//            group subtree on its varying shared flank columns
+//         -> DNJ over the representatives from amino-acid marker distances
+//         -> native LG+Gamma4 likelihood refinement of the representative tree
+//         -> group subtrees hung back at their representatives
+//
+// The Sketch stage always runs first and decides the grouping, the
+// representatives and the route:
+//
+// * one Sketch group (all assemblies within the grouping threshold, e.g. one
+//   species): the group subtree is the whole tree; no marker is extracted.
+// * two Sketch groups: the two representatives form a cherry; everything is
+//   Sketch distances (a marker tree of two lineages has nothing to resolve).
+// * several Sketch groups: the 31 bacterial markers are extracted for the
+//   representatives only (group members get their position from the group
+//   subtree), translated to amino acids, and used for the representative tree.
+//   Marker extraction and likelihood work therefore follow the number of Sketch
+//   groups, not the number of assemblies. Marker extraction starts as soon as
+//   the groups are known and overlaps the construction of the group subtrees.
+//
+// No reference tree or taxonomy is read and no external likelihood program is
+// used. metrics.json records FASTA-to-tree wall time; the Sketch-group stage
+// and the marker stage overlap, so their stage times do not add up to it.
 #include "allocator.h"
-#include "alignment_evidence.h"
-#include "backbone_selection.h"
-#include "group_alignment.h"
-#include "group_trees.h"
-#include "placement.h"
-#include "sketch_store.h"
+#include "group_graft.h"
+#include "json.h"
+#include "marker_phase.h"
+#include "marker_stage.h"
+#include "ml_refine.h"
+#include "sketch_stage.h"
 
-#include <array>
-#include <charconv>
-#include <cerrno>
 #include <chrono>
-#include <cstring>
-#include <numeric>
+#include <cmath>
+#include <condition_variable>
+#include <exception>
 #include <filesystem>
-#include <fcntl.h>
-#include <set>
-#include <spawn.h>
-#include <sys/wait.h>
-#include <unistd.h>
+#include <fstream>
+#include <iostream>
+#include <map>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+#include <omp.h>
 
-extern char** environ;
 namespace fs = std::filesystem;
 using namespace rabbit_tree;
+using Clock = std::chrono::steady_clock;
+
+namespace {
 
 struct Options {
-    fs::path manifest, output, evidence, components_file;
-    std::string dnj = "ccphylo", mode = "backbone", model = "mash", rule = "budget", evidence_type = "protein",
-                group_resolution = "none", stage = "all";
-    int threads = 1, k = 19;
-    bool group_alignments = false;
-    uint32_t bins = 16384, budget = 2000;
-    uint64_t hash_seed = 42, selection_seed = 20261202;
-    double threshold = .05;
+    fs::path manifest, output, library;
+    std::string dnj, hmmer, marker_search = "nhmmer", marker_alignment = "search", route = "auto";
+    int threads = 128, refine_threads = 0, spr_radius = 4, spr_rounds = 8;
+    double dp_memory_gib = 24;
+    bool no_refine = false, group_refine = false;
 };
 
-template<class T> T integer(const std::string& value) {
-    T parsed{};
-    auto end = value.data() + value.size();
-    auto result = std::from_chars(value.data(), end, parsed);
-    if (result.ec != std::errc{} || result.ptr != end) throw std::invalid_argument("Invalid integer: " + value);
-    return parsed;
-}
+const char* const usage =
+    "rabbittree --manifest taxa.tsv --output NEW_DIR --dnj CCPHYLO [options]\n"
+    "  --manifest FILE          Tab-separated table with taxon and path columns (at least four assemblies)\n"
+    "  --output DIR             New output directory; the tree is DIR/tree.nwk, the record of the run DIR/metrics.json\n"
+    "  --dnj FILE               CCPhylo executable (distance trees)\n"
+    "  --hmmer DIR              HMMER bin directory; needed with several Sketch groups unless\n"
+    "                           --marker-search native --marker-alignment search\n"
+    "  --threads N              (128)\n"
+    "  --marker-search nhmmer|native\n"
+    "                           Profile search of the markers: nhmmer (default), or the banded profile alignment\n"
+    "                           built into the marker scan\n"
+    "  --marker-alignment search|hmmalign\n"
+    "                           Profile alignment of the marker calls: as the profile search aligned its hits\n"
+    "                           (default), or realigned by hmmalign\n"
+    "  --dp-memory-gib X        Estimated working sets of concurrent profile searches and alignments (24). The widest\n"
+    "                           profiles are limited by memory traffic rather than cores, so a larger budget mostly\n"
+    "                           adds resident memory\n"
+    "  --refine-threads N       Threads of the likelihood refinement (default: min(threads, 64))\n"
+    "  --spr-radius N           Radius-limited SPR after NNI convergence; 0 = NNI only (4)\n"
+    "  --spr-rounds N           (8)\n"
+    "  --no-refine              Stop after the representative DNJ and grafting\n"
+    "  --group-refine           Experimental: GTR+Gamma4 refinement of every Sketch group subtree (four or more\n"
+    "                           members) on the varying shared flank columns\n"
+    "  --route auto|sketch      sketch: no markers, Sketch distances between representatives (control)\n"
+    "  --library DIR            Marker library (default: markers/bac31 beside the executable)\n";
 
 Options options(int argc, char** argv) {
     Options o;
+    auto integer = [](const std::string& key, const std::string& value) {
+        size_t used = 0; int parsed = 0;
+        try { parsed = std::stoi(value, &used); } catch (const std::exception&) { used = 0; }
+        if (used != value.size() || value.empty()) throw std::invalid_argument("Invalid integer for " + key + ": " + value);
+        return parsed;
+    };
     for (int i = 1; i < argc; ++i) {
-        std::string key = argv[i];
-        if (key == "--help" || key == "-h") {
-            std::cout << "rabbittree --samples taxa.tsv --output NEW_DIR [--dnj ccphylo] [--threads N]\n"
-                "  --distance-model mash|flanks|flanks-core|auto  BinDash or nucleotide flank distances;\n"
-                "                                auto = flanks-core when all assemblies form one Sketch group, else mash\n"
-                "  --mode backbone|full-dnj      Balanced backbone and placement (default) or full DNJ\n"
-                "  --backbone-size N             Backbone budget (default 2000)\n"
-                "  --backbone-rule budget|cover  cover: at least one backbone sample per Sketch group,\n"
-                "                                backbone = max(backbone-size, groups), also below the budget\n"
-                "  --evidence-alignment FASTA    Aligned markers in manifest order; their p-distances replace\n"
-                "                                Sketch distances for backbone DNJ and placement only\n"
-                "  --evidence-type protein|dna   Alphabet of the evidence alignment (default protein)\n"
-                "  --group-resolution none|flanks-core|mash  Hierarchical tree: the backbone is exactly one\n"
-                "                                representative per Sketch group; every group with several\n"
-                "                                members gets its own subtree from within-group distances,\n"
-                "                                rooted by the nearest outside representative, and is hung at\n"
-                "                                its representative (default none)\n"
-                "  --stage all|groups|backbone   groups: stop after grouping and group subtrees (writes\n"
-                "                                components.tsv at once); backbone: representative DNJ only,\n"
-                "                                from --components-file and --evidence-alignment, no FASTA read\n"
-                "  --components-file FILE        components.tsv of an earlier --stage groups run\n"
-                "  --group-alignments 0|1        With --group-resolution flanks-core: also write, per group of\n"
-                "                                four or more members, the varying core columns (groups/g<id>.fna)\n"
-                "                                and the outside distances (g<id>.outside) for likelihood\n"
-                "                                refinement, plus group_refine.tsv (default 0)\n"
-                "  --k N --bins N --hash-seed N  BinDash parameters (19, 16384, 42)\n"
-                "  --cluster-threshold D --selection-seed N  Grouping and selection (0.05, 20261202)\n";
-            std::exit(0);
-        }
+        const std::string key = argv[i];
+        if (key == "--help" || key == "-h") { std::cout << usage; std::exit(0); }
+        if (key == "--no-refine") { o.no_refine = true; continue; }
+        if (key == "--group-refine") { o.group_refine = true; continue; }
         if (++i >= argc) throw std::invalid_argument("Missing argument for " + key);
-        std::string value = argv[i];
-        if (key == "--samples") o.manifest = value;
+        const std::string value = argv[i];
+        if (key == "--manifest") o.manifest = value;
         else if (key == "--output") o.output = value;
         else if (key == "--dnj") o.dnj = value;
-        else if (key == "--threads") o.threads = integer<int>(value);
-        else if (key == "--k") o.k = integer<int>(value);
-        else if (key == "--bins") o.bins = integer<uint32_t>(value);
-        else if (key == "--backbone-size") o.budget = integer<uint32_t>(value);
-        else if (key == "--hash-seed") o.hash_seed = integer<uint64_t>(value);
-        else if (key == "--selection-seed") o.selection_seed = integer<uint64_t>(value);
-        else if (key == "--distance-model") o.model = value;
-        else if (key == "--mode") o.mode = value;
-        else if (key == "--backbone-rule") o.rule = value;
-        else if (key == "--evidence-alignment") o.evidence = value;
-        else if (key == "--evidence-type") o.evidence_type = value;
-        else if (key == "--group-resolution") o.group_resolution = value;
-        else if (key == "--stage") o.stage = value;
-        else if (key == "--components-file") o.components_file = value;
-        else if (key == "--group-alignments") {
-            const int flag = integer<int>(value);
-            if (flag != 0 && flag != 1) throw std::invalid_argument("--group-alignments takes 0 or 1");
-            o.group_alignments = flag == 1;
-        }
-        else if (key == "--cluster-threshold") {
-            size_t count = 0;
-            o.threshold = std::stod(value, &count);
-            if (count != value.size()) throw std::invalid_argument("Invalid threshold: " + value);
+        else if (key == "--hmmer") o.hmmer = value;
+        else if (key == "--library") o.library = value;
+        else if (key == "--threads") o.threads = integer(key, value);
+        else if (key == "--refine-threads") o.refine_threads = integer(key, value);
+        else if (key == "--spr-radius") o.spr_radius = integer(key, value);
+        else if (key == "--spr-rounds") o.spr_rounds = integer(key, value);
+        else if (key == "--marker-search") o.marker_search = value;
+        else if (key == "--marker-alignment") o.marker_alignment = value;
+        else if (key == "--route") o.route = value;
+        else if (key == "--dp-memory-gib") {
+            size_t used = 0;
+            try { o.dp_memory_gib = std::stod(value, &used); } catch (const std::exception&) { used = 0; }
+            if (used != value.size() || value.empty()) throw std::invalid_argument("Invalid number for " + key + ": " + value);
         } else throw std::invalid_argument("Unknown option: " + key);
     }
-    if (o.manifest.empty() || o.output.empty() || o.dnj.empty() || o.threads < 1 || o.k < 1 || o.k > 32 ||
-        o.bins < 64 || o.bins % 64 || o.budget < 4 || !std::isfinite(o.threshold) ||
-        o.threshold < 0 || o.threshold > 1 ||
-        (o.mode != "full-dnj" && o.mode != "backbone") || (o.rule != "budget" && o.rule != "cover") ||
-        (o.evidence_type != "protein" && o.evidence_type != "dna") ||
-        (!o.evidence.empty() && o.model != "mash") ||
-        (o.group_resolution != "none" && o.group_resolution != "flanks-core" && o.group_resolution != "mash") ||
-        (o.stage != "all" && o.stage != "groups" && o.stage != "backbone") ||
-        (o.group_resolution != "none" && o.model != "mash") ||
-        (o.stage != "all" && o.group_resolution == "none") ||
-        (o.stage == "backbone" && (o.components_file.empty() || o.evidence.empty())) ||
-        (o.stage != "backbone" && !o.components_file.empty()) ||
-        (o.group_alignments && o.group_resolution != "flanks-core") ||
-        (o.model != "mash" && o.model != "flanks" && o.model != "flanks-core" && o.model != "auto"))
-        throw std::invalid_argument("Invalid configuration. See --help.");
+    if (o.manifest.empty() || o.output.empty() || o.dnj.empty()) throw std::invalid_argument("--manifest, --output and --dnj are required. See --help.");
+    if (o.threads < 1) throw std::invalid_argument("--threads must be positive");
+    if (o.refine_threads < 0 || o.refine_threads > 1024 || o.spr_radius < 0 || o.spr_radius > 30 || o.spr_rounds < 0 || o.spr_rounds > 100)
+        throw std::invalid_argument("Invalid refinement settings");
+    if (!std::isfinite(o.dp_memory_gib) || o.dp_memory_gib <= 0) throw std::invalid_argument("Positive finite DP memory budget required");
+    if (o.marker_search != "nhmmer" && o.marker_search != "native") throw std::invalid_argument("--marker-search takes nhmmer or native");
+    if (o.marker_alignment != "search" && o.marker_alignment != "hmmalign") throw std::invalid_argument("--marker-alignment takes search or hmmalign");
+    if (o.route != "auto" && o.route != "sketch") throw std::invalid_argument("--route takes auto or sketch");
+    if (o.library.empty()) {
+        std::error_code error;
+        const fs::path self = fs::read_symlink("/proc/self/exe", error);
+        o.library = (error ? fs::path(".") : self.parent_path()) / "markers" / "bac31";
+    }
     return o;
 }
 
-std::vector<std::string> fields(std::string line) {
-    if (!line.empty() && line.back() == '\r') line.pop_back();
+std::string read_text(const fs::path& path) { return json::read_file(path.string()); }
+void write_text(const fs::path& path, const std::string& text) { json::write_file(path.string(), text); }
+std::string with_newline(std::string text) { if (text.empty() || text.back() != '\n') text += '\n'; return text; }
+
+std::vector<std::string> split(const std::string& line, char separator) {
     std::vector<std::string> items;
     size_t begin = 0;
     for (;;) {
-        const auto end = line.find('\t', begin);
+        const size_t end = line.find(separator, begin);
         items.push_back(line.substr(begin, end - begin));
         if (end == std::string::npos) return items;
         begin = end + 1;
     }
 }
 
-struct Samples { std::vector<std::string> paths, labels; };
+std::vector<std::vector<std::string>> read_table(const fs::path& path) {
+    std::ifstream input(path);
+    if (!input) throw std::runtime_error("Cannot read " + path.string());
+    std::vector<std::vector<std::string>> rows;
+    for (std::string line; std::getline(input, line);) rows.push_back(split(line, '\t'));
+    return rows;
+}
 
-Samples read_samples(const fs::path& manifest) {
-    std::ifstream input(manifest);
-    std::string line;
-    if (!std::getline(input, line)) throw std::runtime_error("Cannot read manifest: " + manifest.string());
-    auto header = fields(line);
-    auto column = [&](const std::string& key) -> size_t {
-        auto it = std::find(header.begin(), header.end(), key);
-        if (it == header.end()) throw std::runtime_error("Missing manifest column: " + key);
-        return size_t(it - header.begin());
-    };
-    const size_t name_col = column("taxon"), path_col = column("path");
-    Samples data;
-    std::set<std::string> unique;
-    while (std::getline(input, line)) {
-        if (line.empty() || line == "\r") continue;
-        auto row = fields(line);
-        if (std::max(name_col, path_col) >= row.size()) throw std::runtime_error("Truncated manifest row");
-        const auto& name = row[name_col];
-        if (name.empty() || !unique.insert(name).second || !std::all_of(name.begin(), name.end(),
-            [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-' || c == '.'; }))
-            throw std::runtime_error("Invalid or duplicate sample label: " + name);
-        if (row[path_col].empty()) throw std::runtime_error("Missing FASTA path for " + name);
-        data.labels.push_back(name);
-        data.paths.push_back(fs::canonical(manifest.parent_path() / row[path_col]).string());
+// A thread that is always joined, and the failure it ended with.
+class Worker {
+    std::thread thread_;
+    std::exception_ptr error_;
+public:
+    template<class F> void start(F work) {
+        thread_ = std::thread([this, work]() mutable { try { work(); } catch (...) { error_ = std::current_exception(); } });
     }
-    if (!input.eof() || data.labels.size() < 4 || data.labels.size() > INT_MAX)
-        throw std::runtime_error("Expected at least four assemblies and a readable manifest");
-    return data;
-}
-
-void dnj(const Options& o, const fs::path& matrix, const fs::path& tree, const fs::path& log, int threads) {
-    std::vector<std::string> args{o.dnj, "tree", "-m", "dnj", "-t", std::to_string(threads),
-                                  "-i", matrix.string(), "-o", tree.string()};
-    std::vector<char*> argv;
-    for (auto& s : args) argv.push_back(s.data());
-    argv.push_back(nullptr);
-    posix_spawn_file_actions_t actions;
-    if (posix_spawn_file_actions_init(&actions)) throw std::runtime_error("Cannot prepare DNJ process");
-    int err = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, log.c_str(), O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (!err) err = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
-    pid_t pid;
-    if (!err) err = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ);
-    posix_spawn_file_actions_destroy(&actions);
-    if (err) throw std::runtime_error("Cannot start " + o.dnj + ": " + std::strerror(err));
-    int status;
-    pid_t waited;
-    do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
-    if (waited != pid || !WIFEXITED(status) || WEXITSTATUS(status))
-        throw std::runtime_error("DNJ failed. See " + log.string());
-}
-
-// components.tsv: index, taxon, component, backbone. Order must follow the manifest.
-std::vector<uint32_t> read_components(const fs::path& file, const std::vector<std::string>& labels) {
-    std::ifstream input(file);
-    std::string line;
-    if (!std::getline(input, line)) throw std::runtime_error("Cannot read components file: " + file.string());
-    std::vector<uint32_t> components;
-    while (std::getline(input, line)) {
-        if (line.empty() || line == "\r") continue;
-        const auto row = fields(line);
-        if (row.size() < 3 || components.size() >= labels.size() || row[1] != labels[components.size()])
-            throw std::runtime_error("Components file does not match the sample manifest order");
-        components.push_back(integer<uint32_t>(row[2]));
+    bool started() const { return thread_.joinable(); }
+    void wait() { if (thread_.joinable()) thread_.join(); }
+    // Joins; a failure of the work is rethrown here, once.
+    void finish() {
+        wait();
+        if (error_) { auto error = error_; error_ = nullptr; std::rethrow_exception(error); }
     }
-    if (components.size() != labels.size()) throw std::runtime_error("Components file does not cover every sample");
-    return components;
-}
+    ~Worker() { wait(); }
+};
 
-void dnj(const Options& o, const fs::path& matrix, const fs::path& tree) {
-    dnj(o, matrix, tree, o.output / "dnj.log", o.threads);
-}
+struct GroupRefinement {
+    size_t refined = 0, not_refined = 0;
+    std::vector<std::pair<std::string, std::string>> failures;   // representative, error
+    double gain = 0, seconds = 0;
+    Clock::time_point began;
+};
 
-void check_leaves(const BackboneTree& tree, const std::vector<std::string>& labels) {
-    if (tree.tips.size() != labels.size()) throw std::runtime_error("Unexpected tree leaf count");
-    for (const auto& name : labels) if (!tree.tips.count(name))
-        throw std::runtime_error("Missing tree leaf: " + name);
-}
-
-void run(const Options& o) {
-    using Clock = std::chrono::steady_clock;
-    const auto start = Clock::now();
-    auto previous = start;
-    std::map<std::string, double> phases;
-    auto record = [&](const std::string& name) {
-        const auto now = Clock::now();
-        phases[name] = std::chrono::duration<double>(now - previous).count();
-        previous = now;
-    };
-    auto data = read_samples(o.manifest);
-    if (!fs::create_directories(o.output)) throw std::runtime_error("Output directory already exists");
-    const uint32_t n = uint32_t(data.labels.size());
-    const bool automatic = o.model == "auto";
-    bool flank_model = o.model == "flanks" || o.model == "flanks-core";
-    const bool indexed = o.mode == "backbone" || flank_model || automatic;
-    std::unique_ptr<AlignmentEvidence> evidence_rows;
-    if (!o.evidence.empty())
-        evidence_rows = std::make_unique<AlignmentEvidence>(
-            AlignmentEvidence::read(o.evidence.string(), data.labels, o.evidence_type == "protein"));
-    auto store = std::make_unique<SketchStore>(o.bins, o.k, o.hash_seed);
-    record("input_validation");
-    store->build(data.paths, data.labels, o.threads, indexed);
-    record("sketch_and_index");
-    std::vector<uint32_t> components;
-    if (indexed) {
-        components = store->components(o.threshold, o.threads, "components", false);
-        store->release_index(o.threads);
-        record("indexed_grouping_and_release");
+// Likelihood refinement of every group subtree on the varying core columns of its members.
+//
+// Reads groups/group_refine.tsv written by the Sketch stage and writes
+// groups/group_trees_refined.tsv (same format as group_trees.tsv). Groups with
+// fewer than `minimum_columns` varying columns, or whose refinement fails, keep
+// their DNJ subtree; failures are reported, never silent.
+GroupRefinement refine_groups(const fs::path& out, int threads, long minimum_columns = 64) {
+    const fs::path groups = out / "groups";
+    auto trees = read_table(groups / "group_trees.tsv");
+    if (trees.empty()) throw std::runtime_error("Empty group tree table");
+    const auto header = trees.front();
+    trees.erase(trees.begin());
+    auto strip = [](std::string text) { while (!text.empty() && text.back() == ';') text.pop_back(); return text; };
+    struct Job { std::string group, rep; double constant, cost; int need; std::string tree, error; double gain = 0; bool done = false; };
+    std::vector<Job> jobs;
+    std::map<std::string, std::string> start_tree;
+    for (const auto& row : trees) {
+        if (row.size() != 3) throw std::runtime_error("Malformed group tree table");
+        start_tree[row[0]] = strip(row[2]);
     }
-    uint32_t groups = 0;
-    if (!components.empty()) groups = *std::max_element(components.begin(), components.end()) + 1;
-    // One Sketch group means every assembly is a close relative of another:
-    // the automatic model then switches to shared flank positions.
-    if (automatic && groups == 1) flank_model = true;
-    const std::string model = automatic ? (flank_model ? "flanks-core" : "mash") : o.model;
-    if (flank_model) {
-        store->build_flanks(components, o.threshold, o.threads, model == "flanks-core");
-        record("flank_sketch");
+    if (fs::exists(groups / "group_refine.tsv")) {
+        auto table = read_table(groups / "group_refine.tsv");
+        for (size_t r = 1; r < table.size(); ++r) {
+            const auto& row = table[r];
+            if (row.size() < 6) throw std::runtime_error("Malformed group refinement table");
+            const long members = std::stol(row[2]), columns = std::stol(row[3]), variable = std::stol(row[4]), used = std::stol(row[5]);
+            if (used < minimum_columns) continue;
+            Job job;
+            job.group = row[0]; job.rep = row[1];
+            job.constant = double((columns - variable) * used) / double(variable);
+            job.cost = double(members * used);
+            job.need = int(std::max(1.0, std::min(32.0, std::ceil(double(members * used) / 2e6))));
+            jobs.push_back(std::move(job));
+        }
     }
-    std::vector<uint32_t> backbone, all(n), queries;
-    std::iota(all.begin(), all.end(), 0);
-    // The cover rule keeps the Sketch grouping in charge of the backbone even
-    // for inputs below the budget: every group contributes a representative.
-    const uint32_t target = o.rule == "cover" ? std::min(n, std::max(o.budget, groups)) : o.budget;
-    if (o.mode == "full-dnj" || (o.rule == "budget" && n <= o.budget) || target >= n) backbone = all;
-    else backbone = balanced_backbone(components, target, o.selection_seed);
-    std::set_difference(all.begin(), all.end(), backbone.begin(), backbone.end(), std::back_inserter(queries));
-    std::vector<std::string> backbone_names;
-    for (auto i : backbone) backbone_names.push_back(data.labels[i]);
-    record("balanced_selection");
-    const auto matrix = o.output / "distances.phy", pending = o.output / "tree.pending.nwk";
-    if (evidence_rows) evidence_rows->matrix(matrix.string(), backbone, data.labels, o.threads);
-    else store->matrix(matrix.string(), backbone, o.threads);
-    record("backbone_distances_and_phylip");
-    const auto backbone_file = queries.empty() ? pending : o.output / "backbone.nwk";
-    dnj(o, matrix, backbone_file);
-    record("dnj");
-    auto tree = BackboneTree::read(backbone_file.string());
-    check_leaves(tree, backbone_names);
-    if (!queries.empty()) {
-        std::vector<int> tips;
-        for (auto& name : backbone_names) tips.push_back(tree.tips.at(name));
-        std::vector<Placement> placements(queries.size());
-        std::vector<std::exception_ptr> errors(queries.size());
-        const int workers = std::min<int>(o.threads, queries.size());
-        #pragma omp parallel num_threads(workers)
+    std::stable_sort(jobs.begin(), jobs.end(), [](const Job& a, const Job& b) { return a.cost > b.cost; });
+    GroupRefinement result;
+    result.began = Clock::now();
+    std::mutex mutex;
+    std::condition_variable freed;
+    int free = threads;
+    std::vector<std::thread> workers;
+    for (auto& job : jobs) {
+        job.need = std::min(job.need, threads);
         {
-            std::vector<double> distances(backbone.size());
-            PlacementScratch scratch;
-            #pragma omp for schedule(dynamic)
-            for (size_t i = 0; i < queries.size(); ++i) {
-                try {
-                    for (size_t j = 0; j < backbone.size(); ++j)
-                        distances[j] = evidence_rows ? evidence_rows->distance(queries[i], backbone[j])
-                                                     : store->distance(queries[i], backbone[j]);
-                    placements[i] = scratch.fit(tree, tips, distances);
-                } catch (...) { errors[i] = std::current_exception(); }
-            }
+            std::unique_lock<std::mutex> lock(mutex);
+            freed.wait(lock, [&] { return free >= job.need; });
+            free -= job.need;
         }
-        for (const auto& error : errors) if (error) std::rethrow_exception(error);
-        record("query_distances_and_placement");
-        std::vector<std::string> query_names;
-        for (auto i : queries) query_names.push_back(data.labels[i]);
-        tree.attach(placements, query_names);
-        tree.write(pending.string());
-        check_leaves(BackboneTree::read(pending.string()), data.labels);
+        workers.emplace_back([&, &job = job] {
+            const std::string stem = (groups / "groups" / ("g" + job.group)).string();
+            try {
+                write_text(stem + ".start.nwk", start_tree.at(job.rep) + ";\n");
+                ml::RefineOptions o;
+                o.alignment = stem + ".fna"; o.type = "dna"; o.tree = stem + ".start.nwk"; o.output = stem + ".ml.nwk"; o.report = stem + ".ml.json";
+                o.threads = job.need; o.constant_sites = job.constant;
+                if (fs::exists(stem + ".outside")) o.outside = stem + ".outside";
+                std::ostream quiet(nullptr);
+                const auto refined = ml::refine(o, quiet);
+                std::string text = read_text(stem + ".ml.nwk");
+                const char* blank = " \t\r\n\v\f";
+                text.erase(0, text.find_first_not_of(blank));
+                text.erase(text.find_last_not_of(blank) + 1);
+                job.tree = strip(text);
+                job.gain = refined.final_log_likelihood - refined.start_log_likelihood;
+                job.done = true;
+                for (const char* suffix : {".start.nwk", ".ml.nwk", ".ml.json", ".fna", ".outside"}) fs::remove(stem + suffix);
+            } catch (const std::exception& error) {   // keep the DNJ subtree, say so
+                job.error = std::string(error.what()).substr(0, 200);
+            }
+            { std::lock_guard<std::mutex> lock(mutex); free += job.need; }
+            freed.notify_all();
+        });
     }
-    if (!components.empty()) {
-        std::ofstream groups_file(o.output / "components.tsv");
-        groups_file << "index\ttaxon\tcomponent\tbackbone\n";
-        std::vector<char> chosen(n, 0);
-        for (auto i : backbone) chosen[i] = 1;
-        for (uint32_t i = 0; i < n; ++i)
-            groups_file << i << '\t' << data.labels[i] << '\t' << components[i] << '\t' << int(chosen[i]) << '\n';
-        if (!groups_file) throw std::runtime_error("Cannot write Sketch groups");
+    for (auto& worker : workers) worker.join();
+    std::map<std::string, const Job*> refined;
+    for (const auto& job : jobs) {
+        if (job.done) { refined[job.rep] = &job; result.gain += job.gain; }
+        else result.failures.emplace_back(job.rep, job.error);
     }
-    const auto evidence = store->flank_stats();
-    store.reset();
-    fs::rename(pending, o.output / "tree.nwk");
-    record("validation_and_output");
-    std::ofstream report(o.output / "summary.json");
-    report << std::setprecision(12) << "{\n  \"state\":\"complete\",\"sketch_method\":\"BinDash\","
-           << "\"distance_model\":\"" << model << "\",\"distance_model_requested\":\"" << o.model << "\",\"selection\":\"" << (o.mode == "backbone" ? "balanced" : "all") << "\","
-           << "\"index_built\":" << (indexed ? "true" : "false") << ",\"threads\":" << o.threads
-           << ",\"k\":" << o.k << ",\"bins\":" << o.bins << ",\"hash_seed\":" << o.hash_seed
-           << ",\"selection_seed\":" << o.selection_seed << ",\"threshold\":" << o.threshold
-           << ",\"validated_leaves\":" << n << ",\"backbone\":" << backbone.size()
-           << ",\"placed\":" << queries.size() << ",\"sketch_groups\":" << groups
-           << ",\"backbone_rule\":\"" << o.rule << "\",\"tree_distances\":\""
-           << (evidence_rows ? o.evidence_type + "_alignment_p_distance" : std::string("sketch")) << "\""
-           << ",\"pipeline_seconds\":"
-           << std::chrono::duration<double>(Clock::now() - start).count() << ",\n  \"phases_seconds\":{";
-    bool first = true;
-    for (auto& p : phases) { report << (first ? "" : ",") << '"' << p.first << "\":" << p.second; first = false; }
-    report << "}";
-    if (flank_model) {
-        report << ",\n  \"flank_evidence\":{";
-        first = true;
-        for (auto& item : evidence) { report << (first ? "" : ",") << '"' << item.first << "\":" << item.second; first = false; }
-        report << "}";
+    std::string text = header[0];
+    for (size_t k = 1; k < header.size(); ++k) text += '\t' + header[k];
+    text += '\n';
+    for (const auto& row : trees) {
+        const auto found = refined.find(row[0]);
+        text += row[0] + '\t' + row[1] + '\t' + (found == refined.end() ? strip(row[2]) : found->second->tree) + ";\n";
     }
-    report << "\n}\n";
-    report.close();
-    if (!report) throw std::runtime_error("Cannot write run summary");
+    write_text(groups / "group_trees_refined.tsv", text);
+    result.refined = refined.size(); result.not_refined = trees.size() - refined.size();
+    result.seconds = std::chrono::duration<double>(Clock::now() - result.began).count();
+    return result;
 }
 
-// Hierarchical route: Sketch groups -> one representative per group -> DNJ on the
-// representatives -> group subtrees hung at their representatives.
-void run_hierarchical(const Options& o) {
-    using Clock = std::chrono::steady_clock;
-    const auto start = Clock::now();
-    auto previous = start;
-    std::map<std::string, double> phases;
-    auto record = [&](const std::string& name) {
-        const auto now = Clock::now();
-        phases[name] = std::chrono::duration<double>(now - previous).count();
-        previous = now;
+int run(const Options& o) {
+    const auto started = Clock::now();
+    auto since = [](Clock::time_point from) { return std::chrono::duration<double>(Clock::now() - from).count(); };
+    const int refine_threads = o.refine_threads ? o.refine_threads : std::min(o.threads, 64);
+    const Samples samples = read_samples(o.manifest.string());
+    const fs::path out = o.output;
+    if (!fs::create_directory(out)) throw std::runtime_error("Output directory already exists: " + out.string());
+    SketchSettings sketch_settings;
+    sketch_settings.dnj = o.dnj; sketch_settings.threads = o.threads; sketch_settings.group_alignments = o.group_refine;
+    json::Value metrics = json::Value::object(), stages = json::Value::object();
+    metrics.add("threads", o.threads); metrics.add("reference_tree_used", false); metrics.add("external_likelihood_program", false);
+    auto mark_span = [&](const std::string& name, Clock::time_point begin, double seconds) {
+        json::Value v = json::Value::object();
+        v.add("start", std::chrono::duration<double>(begin - started).count()); v.add("seconds", seconds);
+        stages.add(name, std::move(v));
     };
-    auto data = read_samples(o.manifest);
-    if (!fs::create_directories(o.output)) throw std::runtime_error("Output directory already exists");
-    const uint32_t n = uint32_t(data.labels.size());
-    const bool backbone_only = o.stage == "backbone", groups_only = o.stage == "groups";
-    const bool flanks = o.group_resolution == "flanks-core";
-    record("input_validation");
-    std::unique_ptr<SketchStore> store;
-    std::vector<uint32_t> components;
-    if (backbone_only) {
-        components = read_components(o.components_file, data.labels);
-        record("components_from_file");
+    auto mark = [&](const std::string& name, Clock::time_point begin) { mark_span(name, begin, since(begin)); };
+    omp_set_num_threads(o.threads);
+    fs::path final_tree;
+    SketchStage sketch(samples, sketch_settings, (out / "groups").string());
+
+    if (o.route == "sketch") {
+        const auto begin = Clock::now();
+        const Grouping& grouping = sketch.groups([](const Grouping&) { return true; });
+        final_tree = sketch.tree((out / "sketch").string());
+        mark("sketch_hierarchical_tree", begin);
+        metrics.add("route", "sketch_only"); metrics.add("leaves", samples.labels.size()); metrics.add("sketch_groups", grouping.groups);
     } else {
-        store = std::make_unique<SketchStore>(o.bins, o.k, o.hash_seed);
-        store->build(data.paths, data.labels, o.threads, true);
-        record("sketch_and_index");
-        components = store->components(o.threshold, o.threads, "components", false);
-        store->release_index(o.threads);
-        record("indexed_grouping_and_release");
-    }
-    const uint32_t groups = *std::max_element(components.begin(), components.end()) + 1;
-    const auto backbone = balanced_backbone(components, groups, o.selection_seed);
-    if (backbone.size() != groups) throw std::runtime_error("Expected one representative per Sketch group");
-    std::vector<std::vector<uint32_t>> members(groups);
-    for (uint32_t i = 0; i < n; ++i) members[components[i]].push_back(i);
-    std::vector<uint32_t> representative(groups);
-    for (auto i : backbone) representative[components[i]] = i;
-    std::vector<char> chosen(n, 0);
-    for (auto i : backbone) chosen[i] = 1;
-    // The alignment may cover every assembly (manifest order) or only the
-    // representatives (ascending manifest order): members never need markers.
-    std::unique_ptr<AlignmentEvidence> evidence_rows;
-    bool evidence_for_representatives = false;
-    if (!o.evidence.empty()) {
-        std::vector<std::string> representative_labels;
-        for (auto i : backbone) representative_labels.push_back(data.labels[i]);
-        const auto names = AlignmentEvidence::header_labels(o.evidence.string());
-        evidence_for_representatives = names == representative_labels && names != data.labels;
-        evidence_rows = std::make_unique<AlignmentEvidence>(AlignmentEvidence::read(
-            o.evidence.string(), evidence_for_representatives ? representative_labels : data.labels, o.evidence_type == "protein"));
-    }
-    if (!backbone_only) {
-        // Written through a rename so a concurrent reader never sees a partial file.
-        const auto temporary = o.output / "components.tsv.tmp";
-        std::ofstream file(temporary);
-        file << "index\ttaxon\tcomponent\tbackbone\n";
-        for (uint32_t i = 0; i < n; ++i)
-            file << i << '\t' << data.labels[i] << '\t' << components[i] << '\t' << int(chosen[i]) << '\n';
-        file.close();
-        if (!file) throw std::runtime_error("Cannot write Sketch groups");
-        fs::rename(temporary, o.output / "components.tsv");
-    }
-    std::vector<uint32_t> multi;
-    for (uint32_t g = 0; g < groups; ++g) if (members[g].size() > 1) multi.push_back(g);
-    std::stable_sort(multi.begin(), multi.end(), [&](uint32_t a, uint32_t b) { return members[a].size() > members[b].size(); });
-    std::vector<BackboneTree> subtree(multi.size());
-    std::vector<std::array<size_t, 3>> refinement(multi.size(), {0, 0, 0});  // core, variable and used columns
-    std::map<uint32_t, size_t> subtree_of;
-    for (size_t k = 0; k < multi.size(); ++k) subtree_of[multi[k]] = k;
-    if (!backbone_only) {
-        if (flanks && !multi.empty()) {
-            store->build_flanks(components, o.threshold, o.threads, true);
-            record("flank_sketch");
+        const auto begin = Clock::now();
+        // The groups are known long before their subtrees are built.
+        std::mutex mutex;
+        std::condition_variable announced;
+        bool known = false;
+        Grouping grouping;
+        Worker sketch_worker;
+        sketch_worker.start([&] {
+            omp_set_num_threads(o.threads);
+            struct Announce {   // also when the stage fails before it knows the groups
+                std::mutex& mutex; std::condition_variable& announced; bool& known;
+                ~Announce() { { std::lock_guard<std::mutex> lock(mutex); known = true; } announced.notify_all(); }
+            } announce{mutex, announced, known};
+            sketch.groups([&](const Grouping& g) {
+                { std::lock_guard<std::mutex> lock(mutex); grouping = g; known = true; }
+                announced.notify_all();
+                return g.groups == 2;   // two groups: their tree comes from the sketches
+            });
+        });
+        { std::unique_lock<std::mutex> lock(mutex); announced.wait(lock, [&] { return known; }); }
+        const uint32_t group_count = grouping.groups;
+        if (!group_count) {   // the stage failed; it says why
+            sketch_worker.finish();
+            throw std::runtime_error("The Sketch stage ended without groups");
         }
-        fs::create_directories(o.output / "groups");
-        constexpr size_t kLarge = 256;
-        auto build = [&](size_t k, int workers) {
-            const uint32_t g = multi[k];
-            const auto& ids = members[g];
-            const size_t m = ids.size();
-            std::vector<std::string> names;
-            for (auto i : ids) names.push_back(data.labels[i]);
-            std::vector<double> lower(m * (m - 1) / 2);
-            #pragma omp parallel for num_threads(workers) schedule(dynamic, 4) if (workers > 1)
-            for (long a = 1; a < long(m); ++a)
-                for (long b = 0; b < a; ++b) lower[size_t(a) * (a - 1) / 2 + b] = store->distance(ids[a], ids[b]);
-            std::vector<double> outside;
-            if (groups > 1) {
-                // Nearest other representative by BinDash distance roots the group.
-                double best = std::numeric_limits<double>::infinity();
-                uint32_t nearest = representative[g];
-                for (uint32_t h = 0; h < groups; ++h) if (h != g) {
-                    const double d = store->distance(representative[g], representative[h]);
-                    if (d < best) { best = d; nearest = representative[h]; }
-                }
-                for (auto i : ids) outside.push_back(store->distance(nearest, i));
+        std::vector<std::string> representatives, representative_paths;
+        for (uint32_t i : grouping.representatives) { representatives.push_back(samples.labels[i]); representative_paths.push_back(samples.paths[i]); }
+
+        std::unique_ptr<MarkerStage> markers;
+        std::ofstream markers_log;
+        Worker marker_worker, audit_worker, group_refine_worker;
+        Clock::time_point marker_begin;
+        if (group_count > 2) {
+            if (o.hmmer.empty() && (o.marker_search == "nhmmer" || o.marker_alignment == "hmmalign")) {
+                sketch_worker.wait();
+                throw std::runtime_error("--hmmer is required: the input spans several Sketch groups");
             }
-            const fs::path stem = o.output / "groups" / ("g" + std::to_string(g));
-            GroupDnj run_dnj = [&](const std::vector<std::string>& labels, const std::vector<double>& matrix) {
-                {
-                    std::ofstream out(stem.string() + ".phy");
-                    out << labels.size() << '\n' << std::setprecision(17);
-                    for (size_t a = 0; a < labels.size(); ++a) {
-                        out << labels[a];
-                        for (size_t b = 0; b < a; ++b) out << '\t' << matrix[a * (a - 1) / 2 + b];
-                        out << '\n';
-                    }
-                    if (!out) throw std::runtime_error("Cannot write group matrix");
-                }
-                dnj(o, stem.string() + ".phy", stem.string() + ".nwk", stem.string() + ".log", workers > 1 ? o.threads : 1);
-                auto tree = BackboneTree::read(stem.string() + ".nwk");
-                check_leaves(tree, labels);
-                for (const char* ext : {".phy", ".nwk", ".log"}) fs::remove(stem.string() + ext);
-                return tree;
-            };
-            subtree[k] = group_tree(names, lower, outside, run_dnj);
-            if (o.group_alignments && m >= 4 && store->core_row(ids[0]) && !store->core_row(ids[0])->empty()) {
-                std::vector<const std::vector<uint64_t>*> rows;
-                for (auto i : ids) rows.push_back(store->core_row(i));
-                const auto alignment = variable_columns(rows, std::max<size_t>(2000, 24000000 / m), workers);
-                refinement[k] = {alignment.columns, alignment.variable, alignment.rows[0].size()};
-                std::ofstream out(stem.string() + ".fna");
-                for (size_t a = 0; a < m; ++a) out << '>' << names[a] << '\n' << alignment.rows[a] << '\n';
-                out.close();
-                if (!out) throw std::runtime_error("Cannot write group alignment");
-                if (!outside.empty()) {
-                    std::ofstream distances(stem.string() + ".outside");
-                    distances << std::setprecision(17);
-                    for (size_t a = 0; a < m; ++a) distances << names[a] << '\t' << outside[a] << '\n';
-                    distances.close();
-                    if (!distances) throw std::runtime_error("Cannot write outside distances");
-                }
+            marker_begin = Clock::now();
+            {
+                std::string text = "taxon\tpath\n";
+                for (size_t k = 0; k < representatives.size(); ++k) text += representatives[k] + '\t' + representative_paths[k] + '\n';
+                write_text(out / "representatives.tsv", text);
             }
+            MarkerSettings settings;
+            settings.library = o.library.string(); settings.hmmer = o.hmmer; settings.search = o.marker_search; settings.alignment = o.marker_alignment;
+            settings.threads = o.threads; settings.dp_memory_gib = o.dp_memory_gib;
+            markers_log.open(out / "markers.log");
+            markers.reset(new MarkerStage(representatives, representative_paths, settings, (out / "pipeline").string(), markers_log));
+            marker_worker.start([&] { omp_set_num_threads(o.threads); markers->run(); });
+        }
+        try { sketch_worker.finish(); }
+        catch (...) { marker_worker.wait(); throw; }
+        mark("sketch_groups_and_group_subtrees", begin);
+        metrics.add("leaves", samples.labels.size()); metrics.add("sketch_groups", grouping.groups);
+        metrics.add("groups_with_subtrees", grouping.groups_with_subtrees); metrics.add("largest_group", grouping.largest_group);
+
+        GroupRefinement group_refinement;
+        if (group_count != 2 && o.group_refine)   // overlaps the marker stage when there are several groups
+            group_refine_worker.start([&] { group_refinement = refine_groups(out, o.threads); });
+        // The refined group trees, when they were asked for.
+        auto join_group_refinement = [&]() -> fs::path {
+            if (!group_refine_worker.started()) return {};
+            group_refine_worker.finish();
+            mark_span("group_likelihood_refinement", group_refinement.began, group_refinement.seconds);
+            json::Value v = json::Value::object(), failures = json::Value::array();
+            for (const auto& failure : group_refinement.failures) {
+                json::Value f = json::Value::object();
+                f.add("representative", failure.first); f.add("error", failure.second);
+                failures.push(std::move(f));
+            }
+            v.add("groups_refined", group_refinement.refined); v.add("groups_not_refined", group_refinement.not_refined);
+            v.add("refine_failures", std::move(failures)); v.add("total_log_likelihood_gain", group_refinement.gain);
+            metrics.add("group_refinement", std::move(v));
+            if (!group_refinement.failures.empty())
+                std::cerr << "warning: " << group_refinement.failures.size() << " group refinements failed; DNJ subtrees kept\n";
+            return out / "groups" / "group_trees_refined.tsv";
         };
-        std::vector<std::exception_ptr> errors(multi.size());
-        size_t large = 0;
-        while (large < multi.size() && members[multi[large]].size() > kLarge) ++large;
-        for (size_t k = 0; k < large; ++k) build(k, o.threads);
-        #pragma omp parallel for num_threads(o.threads) schedule(dynamic, 1)
-        for (long k = long(large); k < long(multi.size()); ++k) {
-            try { build(size_t(k), 1); } catch (...) { errors[size_t(k)] = std::current_exception(); }
+
+        if (group_count == 1) {
+            const fs::path refined_groups = join_group_refinement();
+            final_tree = out / "groups" / "tree.nwk";
+            if (!refined_groups.empty()) {
+                const GroupTrees trees = read_group_trees(refined_groups.string());
+                write_text(out / "groups" / "tree_refined.nwk", trees.newick.at(trees.representatives.at(0)) + ";\n");
+                final_tree = out / "groups" / "tree_refined.nwk";
+            }
+            metrics.add("route", "single_sketch_group");
+        } else if (group_count == 2) {
+            const auto tree_begin = Clock::now();
+            final_tree = sketch.tree((out / "sketch").string());
+            mark("two_sketch_groups_tree", tree_begin);
+            metrics.add("route", "two_sketch_groups");
+        } else {
+            try { marker_worker.finish(); }
+            catch (const std::exception& error) { throw std::runtime_error(std::string("marker stage: ") + error.what() + ". See " + (out / "markers.log").string()); }
+            mark("marker_extraction_and_codon_alignment_of_representatives", marker_begin);
+            // The alignment is complete; its audit records are written beside the stages that follow.
+            audit_worker.start([&] { markers->write_audit(); });
+            auto stage_begin = Clock::now();
+            const fs::path protein = out / "protein_markers.faa";
+            marker::Translation translation;
+            {
+                std::vector<std::string> rows;
+                translation = marker::translate(markers->labels(), markers->rows(), markers->codon_mask(), rows);
+                marker::write_rows(protein.string(), markers->labels(), rows);
+            }
+            mark("translation", stage_begin);
+            stage_begin = Clock::now();
+            fs::path tree = evidence_backbone(representatives, protein.string(), true, o.dnj, (out / "backbone").string(), o.threads);
+            mark("representative_protein_dnj", stage_begin);
+            metrics.add("route", "sketch_groups_protein_markers");
+            {
+                json::Value v = json::Value::object();
+                v.add("taxa", translation.taxa); v.add("codons", translation.codons); v.add("missing_fraction", translation.missing_fraction);
+                metrics.add("protein_alignment", std::move(v));
+            }
+            metrics.add("representatives", representatives.size());
+            if (!o.no_refine && representatives.size() >= 4) {
+                stage_begin = Clock::now();
+                settle_freed_memory();   // of the Sketch and marker stages, before the likelihood messages are laid out
+                ml::RefineOptions r;
+                r.alignment = protein.string(); r.type = "protein"; r.tree = tree.string(); r.output = (out / "refined.nwk").string();
+                r.report = (out / "refine.json").string(); r.threads = refine_threads; r.checkpoint = (out / "refined_nni.nwk").string();
+                if (o.spr_radius > 0) { r.spr_radius = o.spr_radius; r.spr_rounds = o.spr_rounds; }
+                std::ofstream log(out / "refine.log");
+                const auto refined = ml::refine(r, log);
+                omp_set_num_threads(o.threads);
+                mark("native_lg_gamma_refinement_of_representatives", stage_begin);
+                tree = out / "refined.nwk";
+                metrics.add("refine_threads", refine_threads); metrics.add("refine_log_likelihood", refined.final_log_likelihood);
+                metrics.add("refine_nni_log_likelihood", refined.nni_log_likelihood);
+                metrics.add("refine_nni_accepted", refined.nni_accepted); metrics.add("refine_spr_accepted", refined.spr_accepted);
+            }
+            const fs::path refined_groups = join_group_refinement();
+            stage_begin = Clock::now();
+            const GroupTrees groups = read_group_trees((refined_groups.empty() ? out / "groups" / "group_trees.tsv" : refined_groups).string());
+            size_t grafted = 0;
+            write_text(out / "grafted.nwk", with_newline(graft_groups(read_text(tree), groups, &grafted)));
+            if (fs::exists(out / "refined_nni.nwk"))   // the NNI-stage tree of the same run, for paired comparison
+                write_text(out / "tree_nni_stage.nwk", with_newline(graft_groups(read_text(out / "refined_nni.nwk"), groups)));
+            mark("graft_group_subtrees", stage_begin);
+            metrics.add("grafted_groups", grafted);
+            final_tree = out / "grafted.nwk";
+            try { audit_worker.finish(); }
+            catch (const std::exception& error) { throw std::runtime_error(std::string("marker audit records: ") + error.what()); }
         }
-        for (const auto& error : errors) if (error) std::rethrow_exception(error);
-        record("group_subtrees");
-        if (o.group_alignments) {
-            std::ofstream table(o.output / "group_refine.tsv");
-            table << "group\trepresentative\tmembers\tcore_columns\tvariable_columns\tused_columns\n";
-            for (size_t k = 0; k < multi.size(); ++k)
-                if (refinement[k][2])
-                    table << multi[k] << '\t' << data.labels[representative[multi[k]]] << '\t' << members[multi[k]].size() << '\t'
-                          << refinement[k][0] << '\t' << refinement[k][1] << '\t' << refinement[k][2] << '\n';
-            table.close();
-            if (!table) throw std::runtime_error("Cannot write group refinement table");
-        }
-        std::ofstream file(o.output / "group_trees.tsv");
-        file << "representative\tsize\tnewick\n";
-        for (size_t k = 0; k < multi.size(); ++k)
-            file << data.labels[representative[multi[k]]] << '\t' << members[multi[k]].size() << '\t' << subtree[k].newick() << '\n';
-        file.close();
-        if (!file) throw std::runtime_error("Cannot write group trees");
     }
-    BackboneTree tree;
-    bool complete = false;
-    if (groups == 1) {
-        tree = subtree.at(0);  // one Sketch group: its subtree is the whole tree
-        complete = true;
-    } else if (!groups_only) {
-        std::vector<std::string> names;
-        for (auto i : backbone) names.push_back(data.labels[i]);
-        const auto matrix = o.output / "distances.phy";
-        if (evidence_rows && evidence_for_representatives) {
-            std::vector<uint32_t> rows(backbone.size());
-            std::iota(rows.begin(), rows.end(), 0u);
-            evidence_rows->matrix(matrix.string(), rows, names, o.threads);
-        } else if (evidence_rows) evidence_rows->matrix(matrix.string(), backbone, data.labels, o.threads);
-        else if (store) store->matrix(matrix.string(), backbone, o.threads);
-        else throw std::runtime_error("The backbone stage needs --evidence-alignment");
-        record("backbone_distances_and_phylip");
-        dnj(o, matrix, o.output / "backbone.nwk");
-        record("dnj");
-        tree = BackboneTree::read((o.output / "backbone.nwk").string());
-        check_leaves(tree, names);
-        if (!backbone_only) {
-            for (size_t k = 0; k < multi.size(); ++k)
-                graft(tree, tree.tips.at(data.labels[representative[multi[k]]]), subtree[k]);
-            complete = true;
-        }
-    }
-    if (complete) {
-        const auto pending = o.output / "tree.pending.nwk";
-        tree.write(pending.string());
-        check_leaves(BackboneTree::read(pending.string()), data.labels);
-        fs::rename(pending, o.output / "tree.nwk");
-    }
-    const auto evidence_stats = store ? store->flank_stats() : std::map<std::string, uint64_t>{};
-    store.reset();
-    record("validation_and_output");
-    size_t largest = 0;
-    for (auto g : multi) largest = std::max(largest, members[g].size());
-    std::ofstream report(o.output / "summary.json");
-    report << std::setprecision(12) << "{\n  \"state\":\"complete\",\"sketch_method\":\"BinDash\","
-           << "\"stage\":\"" << o.stage << "\",\"group_resolution\":\"" << o.group_resolution << "\","
-           << "\"distance_model\":\"" << (flanks ? "flanks-core" : "mash") << "\",\"selection\":\"one_per_group\","
-           << "\"threads\":" << o.threads << ",\"k\":" << o.k << ",\"bins\":" << o.bins << ",\"hash_seed\":" << o.hash_seed
-           << ",\"selection_seed\":" << o.selection_seed << ",\"threshold\":" << o.threshold
-           << ",\"validated_leaves\":" << n << ",\"backbone\":" << backbone.size() << ",\"sketch_groups\":" << groups
-           << ",\"groups_with_subtrees\":" << multi.size() << ",\"largest_group\":" << largest
-           << ",\"tree_distances\":\"" << (evidence_rows ? o.evidence_type + "_alignment_p_distance" : std::string("sketch")) << "\""
-           << ",\"complete_tree\":" << (complete ? "true" : "false") << ",\"pipeline_seconds\":"
-           << std::chrono::duration<double>(Clock::now() - start).count() << ",\n  \"phases_seconds\":{";
-    bool first = true;
-    for (auto& p : phases) { report << (first ? "" : ",") << '"' << p.first << "\":" << p.second; first = false; }
-    report << "}";
-    if (flanks && !evidence_stats.empty()) {
-        report << ",\n  \"flank_evidence\":{";
-        first = true;
-        for (auto& item : evidence_stats) { report << (first ? "" : ",") << '"' << item.first << "\":" << item.second; first = false; }
-        report << "}";
-    }
-    report << "\n}\n";
-    report.close();
-    if (!report) throw std::runtime_error("Cannot write run summary");
+    write_text(out / "tree.nwk", read_text(final_tree));
+    metrics.add("fasta_to_tree_seconds", since(started));
+    metrics.add("stages", std::move(stages));
+    json::put((out / "metrics.json").string(), metrics);
+    std::cout << json::dump(metrics) << std::endl;
+    return 0;
 }
+
+}  // namespace
 
 int main(int argc, char** argv) {
     rabbit_tree::settle_allocator();
-    try {
-        const auto o = options(argc, argv);
-        if (o.group_resolution != "none") run_hierarchical(o); else run(o);
-        return 0;
-    }
-    catch (const std::exception& error) { std::cerr << "RabbitTree: " << error.what() << '\n'; return 1; }
+    try { return run(options(argc, argv)); }
+    catch (const std::exception& error) { std::cerr << "rabbittree: " << error.what() << '\n'; return 1; }
 }

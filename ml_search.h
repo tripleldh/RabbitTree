@@ -212,6 +212,7 @@ struct SearchOptions {
     double spr_margin = 2;      // lazy log-likelihood slack on the screening sites
     const Patterns* spr_patterns = nullptr; // optional subset for lazy screening
     bool verbose = false;
+    std::ostream* log = nullptr; // where the verbose lines go; standard error when not set
     std::function<void(const Graph&, double)> after_nni; // called once with the NNI-converged tree
 };
 struct PhaseRecord { std::string phase; double likelihood = 0, seconds = 0; int evaluated = 0, fitted = 0, accepted = 0; };
@@ -228,7 +229,7 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
     auto seconds = [&] { return std::chrono::duration<double>(Clock::now() - start).count(); };
     auto record = [&](const std::string& phase, double ll, int evaluated, int fitted, int accepted) {
         trace.phases.push_back({phase, ll, seconds(), evaluated, fitted, accepted});
-        if (options.verbose) std::cerr << "ml_search " << phase << " logL=" << std::setprecision(12) << ll << " evaluated=" << evaluated
+        if (options.verbose) (options.log ? *options.log : std::cerr) << "ml_search " << phase << " logL=" << std::setprecision(12) << ll << " evaluated=" << evaluated
             << " fitted=" << fitted << " accepted=" << accepted << " seconds=" << std::setprecision(4) << seconds() << "\n";
     };
     double ll = engine.likelihood(); trace.initial_likelihood = ll;
