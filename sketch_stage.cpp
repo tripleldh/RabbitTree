@@ -224,8 +224,8 @@ const Grouping& SketchStage::groups(const std::function<bool(const Grouping&)>& 
         for (long a = 1; a < long(m); ++a)
             for (long b = 0; b < a; ++b) lower[size_t(a) * (a - 1) / 2 + b] = store->distance(ids[a], ids[b]);
         std::vector<double> outside;
-        if (groups > 1) {
-            // Nearest other representative by BinDash distance roots the group.
+        if (m > 2 && groups > 1) {
+            // Larger subtrees use an outgroup for rooting. A pair is rooted at its midpoint.
             double best = std::numeric_limits<double>::infinity();
             uint32_t nearest = representative[g];
             for (uint32_t h = 0; h < groups; ++h) if (h != g) {
