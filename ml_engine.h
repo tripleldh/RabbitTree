@@ -655,13 +655,13 @@ public:
             int e[K], he[K];
             const size_t j = size_t(s) * K;
             for (int c = 0; c < K; ++c) he[c] = incoming.e[j + c] + exponent(third, j + c) + join(&incoming.v[(j + c) * SP], row(third, s, c), here + c * SP);
-            cross(mh, here, near);
             if (far.codes) {
+                cross(mh, here, near);
                 for (int c = 0; c < K; ++c) e[c] = he[c] + join(near + c * SP, table + (size_t(c) * NC_ + far.codes[s]) * SP, joined + c * SP);
             } else {
                 alignas(32) float t[W]; int fe[K];
                 load(far, s, t, fe);
-                cross(mh, t, away);
+                cross_pair(mh, here, t, near, away);
                 for (int c = 0; c < K; ++c) e[c] = he[c] + fe[c] + join(near + c * SP, away + c * SP, joined + c * SP);
             }
             if (next) { cross(mf, here, &next->v[j * SP]); std::memcpy(&next->e[j], he, sizeof he); }
@@ -948,6 +948,42 @@ private:
 #endif
         for (int c = 0; c < K; ++c) matvec(matrix + size_t(c) * S * SP, x + c * SP, y + c * SP);
     }
+    // Two vectors, one matrix. Categories are taken two at a time so the
+    // register set stays the same as cross(); each vector still accumulates
+    // states 0..S-1 and matches cross() bit for bit.
+    __attribute__((always_inline)) static void cross_pair(const float* matrix, const float* x0, const float* x1, float* y0, float* y1) {
+#ifdef RABBIT_TREE_ML_AVX2
+        if constexpr ((SP == 24 || SP == 20) && K == 4) {
+            using Tail = Lane<SP - 16>;
+            for (int c = 0; c < K; c += 2) {
+                const float* m0 = matrix + size_t(c) * S * SP; const float* m1 = m0 + S * SP;
+                const float* p0 = x0 + c * SP; const float* p1 = p0 + SP;
+                const float* q0 = x1 + c * SP; const float* q1 = q0 + SP;
+                __m256 a00 = _mm256_setzero_ps(), a01 = a00, a10 = a00, a11 = a00;
+                __m256 b00 = a00, b01 = a00, b10 = a00, b11 = a00;
+                typename Tail::T a02 = Tail::zero(), a12 = a02, b02 = a02, b12 = a02;
+                for (int s = 0; s < S; ++s, m0 += SP, m1 += SP) {
+                    const __m256 u0 = _mm256_loadu_ps(m0), u1 = _mm256_loadu_ps(m0 + 8);
+                    const __m256 v0 = _mm256_loadu_ps(m1), v1 = _mm256_loadu_ps(m1 + 8);
+                    const typename Tail::T ut = Tail::load(m0 + 16), vt = Tail::load(m1 + 16);
+                    const __m256 xp0 = _mm256_broadcast_ss(p0 + s), xp1 = _mm256_broadcast_ss(p1 + s);
+                    const __m256 xq0 = _mm256_broadcast_ss(q0 + s), xq1 = _mm256_broadcast_ss(q1 + s);
+                    a00 = _mm256_fmadd_ps(xp0, u0, a00); a01 = _mm256_fmadd_ps(xp0, u1, a01); a02 = Tail::fmadd(xp0, ut, a02);
+                    a10 = _mm256_fmadd_ps(xp1, v0, a10); a11 = _mm256_fmadd_ps(xp1, v1, a11); a12 = Tail::fmadd(xp1, vt, a12);
+                    b00 = _mm256_fmadd_ps(xq0, u0, b00); b01 = _mm256_fmadd_ps(xq0, u1, b01); b02 = Tail::fmadd(xq0, ut, b02);
+                    b10 = _mm256_fmadd_ps(xq1, v0, b10); b11 = _mm256_fmadd_ps(xq1, v1, b11); b12 = Tail::fmadd(xq1, vt, b12);
+                }
+                float* o0 = y0 + c * SP; float* o1 = y1 + c * SP;
+                _mm256_storeu_ps(o0, a00); _mm256_storeu_ps(o0 + 8, a01); Tail::store(o0 + 16, a02);
+                _mm256_storeu_ps(o0 + SP, a10); _mm256_storeu_ps(o0 + SP + 8, a11); Tail::store(o0 + SP + 16, a12);
+                _mm256_storeu_ps(o1, b00); _mm256_storeu_ps(o1 + 8, b01); Tail::store(o1 + 16, b02);
+                _mm256_storeu_ps(o1 + SP, b10); _mm256_storeu_ps(o1 + SP + 8, b11); Tail::store(o1 + SP + 16, b12);
+            }
+            return;
+        }
+#endif
+        cross(matrix, x0, y0); cross(matrix, x1, y1);
+    }
     void fill_matrix(double length, float* target, double* dense) const {
         for (int c = 0; c < K; ++c) {
             model.transition(length, model.rates[c], dense);
@@ -997,6 +1033,7 @@ private:
 #ifdef RABBIT_TREE_ML_AVX2
         if constexpr (S == 20 && K == 4) {
             // Two categories at a time: ten running sums in registers.
+            // States are applied in order 0..S-1, matching the scalar sum.
             for (int c = 0; c < K; c += 2) {
                 const float* v0 = v + c * SP; const float* v1 = v0 + SP; const double* column = spectral_columns_.data();
                 __m256d a0 = _mm256_setzero_pd(), a1 = a0, a2 = a0, a3 = a0, a4 = a0, b0 = a0, b1 = a0, b2 = a0, b3 = a0, b4 = a0;
@@ -1142,13 +1179,25 @@ private:
         #pragma omp parallel for schedule(static)
         for (long blk = 0; blk < blocks; ++blk) {
             const size_t s0 = size_t(blk) * block, s1 = std::min(P_, s0 + block);
-            for (const Job& job : jobs) for (size_t s = s0; s < s1; ++s) {
-                alignas(32) float t[W];
-                for (int c = 0; c < K; ++c) {
-                    const size_t j = s * K + c;
-                    job.e[j] = exponent(job.a, j) + exponent(job.b, j) + join(row(job.a, s, c), row(job.b, s, c), t + c * SP);
+            for (const Job& job : jobs) {
+                size_t s = s0;
+                for (; s + 1 < s1; s += 2) {
+                    alignas(32) float t0[W], t1[W];
+                    for (int c = 0; c < K; ++c) {
+                        const size_t j0 = s * K + c, j1 = (s + 1) * K + c;
+                        job.e[j0] = exponent(job.a, j0) + exponent(job.b, j0) + join(row(job.a, s, c), row(job.b, s, c), t0 + c * SP);
+                        job.e[j1] = exponent(job.a, j1) + exponent(job.b, j1) + join(row(job.a, s + 1, c), row(job.b, s + 1, c), t1 + c * SP);
+                    }
+                    cross_pair(job.matrix, t0, t1, job.v + s * W, job.v + (s + 1) * W);
                 }
-                cross(job.matrix, t, job.v + s * W);
+                if (s < s1) {
+                    alignas(32) float t[W];
+                    for (int c = 0; c < K; ++c) {
+                        const size_t j = s * K + c;
+                        job.e[j] = exponent(job.a, j) + exponent(job.b, j) + join(row(job.a, s, c), row(job.b, s, c), t + c * SP);
+                    }
+                    cross(job.matrix, t, job.v + s * W);
+                }
             }
         }
         for (const Job& job : jobs) { valid_[job.entry] = 1; mark_[job.entry] = 0; }
