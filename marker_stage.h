@@ -20,8 +20,8 @@ namespace rabbit_tree {
 struct MarkerSettings {
     std::string library;                 // marker library directory (markers/bac31)
     std::string hmmer;                   // HMMER bin directory; needed by search nhmmer and alignment hmmalign
-    std::string search = "nhmmer";       // nhmmer: on seed windows and whole assemblies; native: the banded
-                                         // profile alignment of every seed locus within this program
+    std::string search = "nhmmer";       // nhmmer or nhmmer-cpp: search windows and whole assemblies;
+                                         // native: banded alignment of individual seed loci
     std::string alignment = "search";    // search: the alignment the profile search made of a hit;
                                          // hmmalign: the call is extracted and aligned anew
     int threads = 1;

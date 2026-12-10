@@ -116,7 +116,7 @@ public:
     SprScanner(const Eng& engine, int radius) : eng_(engine), radius_(radius), incoming_(radius + 1) {}
 
     // Best lazy insertion of one pruned subtree within the radius.
-    SprMove scan(int prune_edge, int subtree_node) {
+    SprMove scan(int prune_edge, int subtree_node, const typename Eng::Midpoints& mid) {
         const Graph& g = eng_.g; SprMove none;
         const int p = g.other(prune_edge, subtree_node);
         if (g.leaf[p] >= 0) return none;
@@ -124,14 +124,16 @@ public:
         for (int e : g.adj[p]) if (e != prune_edge) (ea < 0 ? ea : eb) = e;
         pendant_ = g.edges[prune_edge].length;
         // The pruned subtree meets every target in spectral form, built once.
-        subtree_scaled_ = eng_.spectral_all(eng_.pre(prune_edge, subtree_node), spectral_, subtree_e_);
+        const Pre pruned = eng_.pre(prune_edge, subtree_node);
+        tip_codes_ = pruned.codes;
+        eng_.spectral_all(pruned, spectral_, subtree_e_);
         best_ = SprMove(); best_.prune_edge = prune_edge; best_.subtree_node = subtree_node; best_.lazy = -std::numeric_limits<double>::infinity();
         const double merged = std::min(kMaxLength, g.edges[ea].length + g.edges[eb].length);
         for (int side = 0; side < 2; ++side) {
             const int near_edge = side ? eb : ea, far_edge = side ? ea : eb, start = g.other(near_edge, p), behind = g.other(far_edge, p);
             if (g.leaf[start] >= 0) continue;
             eng_.carry(eng_.pre(far_edge, behind), merged, incoming_[0], local_);
-            path_.assign(1, start); descend(start, near_edge, 0);
+            path_.assign(1, start); descend(start, near_edge, 0, mid);
         }
         return best_;
     }
@@ -169,7 +171,7 @@ public:
             m.h_near = local_.coef.fit(m.h_near).first; eng_.transport(M.ref(), m.h_near, A, local_);
             eng_.product(C, A, joined_); eng_.coefficients(far, joined_.ref(), local_.coef);
             auto fitted = local_.coef.fit(m.h_far); m.h_far = fitted.first; m.likelihood = fitted.second;
-            eng_.transport(far, m.h_far, B, local_);
+            if (pass + 1 < passes) eng_.transport(far, m.h_far, B, local_);
         }
         return true;
     }
@@ -179,22 +181,21 @@ private:
     typename Eng::Local local_;
     std::vector<Vec> incoming_; // message carried to the near end of the edges at each depth
     Vec here_, third_, half_a_, half_b_, joined_, far_, subtree_; // refine only
-    std::vector<double> spectral_; std::vector<int32_t> subtree_e_; bool subtree_scaled_ = false; double pendant_ = 0;
+    std::vector<double> spectral_; std::vector<int32_t> subtree_e_; const uint8_t* tip_codes_ = nullptr; double pendant_ = 0;
     std::vector<int> path_; SprMove best_;
 
-    void descend(int x, int via, int depth) {
+    void descend(int x, int via, int depth, const typename Eng::Midpoints& mid) {
         const Graph& g = eng_.g;
         int onward[2], count = 0;
         for (int e : g.adj[x]) if (e != via) onward[count++] = e;
         for (int k = 0; k < 2; ++k) {
             const int f = onward[k], third = onward[k ^ 1], y = g.other(f, x);
-            const double half = std::max(kMinLength, g.edges[f].length / 2);
             const bool deeper = depth + 1 < radius_ && g.leaf[y] < 0;
-            eng_.insertion(spectral_, subtree_scaled_ ? subtree_e_.data() : nullptr, incoming_[depth], eng_.arrive(third, g.other(third, x)),
-                           eng_.pre(f, y), half, g.edges[f].length, local_.coef, deeper ? &incoming_[depth + 1] : nullptr, local_);
+            eng_.insertion(tip_codes_, spectral_, subtree_e_, incoming_[depth], eng_.arrive(third, g.other(third, x)),
+                           eng_.pre(f, y), mid, f, y, local_.coef, deeper ? &incoming_[depth + 1] : nullptr);
             const double score = local_.coef.fit(pendant_, 2).second;
             if (score > best_.lazy) { best_.lazy = score; best_.target_edge = f; best_.near_node = x; best_.path = path_; }
-            if (deeper) { path_.push_back(y); descend(y, f, depth + 1); path_.pop_back(); }
+            if (deeper) { path_.push_back(y); descend(y, f, depth + 1, mid); path_.pop_back(); }
         }
     }
 };
@@ -273,12 +274,13 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
             const int p = g.other(int(e), s);
             if (g.leaf[p] < 0 && (region.empty() || region[p] || region[s])) prunes.push_back({int(e), s});
         }
+        const auto mid = screen->midpoints();
         std::vector<SprMove> found(prunes.size());
         #pragma omp parallel
         {
             SprScanner<S, SP> scanner(*screen, options.spr_radius);
             #pragma omp for schedule(dynamic, 4)
-            for (long j = 0; j < long(prunes.size()); ++j) found[j] = scanner.scan(prunes[j].first, prunes[j].second);
+            for (long j = 0; j < long(prunes.size()); ++j) found[j] = scanner.scan(prunes[j].first, prunes[j].second, mid);
         }
         std::vector<SprMove> kept;
         for (auto& m : found) if (m.target_edge >= 0 && m.lazy > screen_ll - options.spr_margin) kept.push_back(m);

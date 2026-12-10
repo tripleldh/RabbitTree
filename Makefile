@@ -19,8 +19,31 @@ TESTS = test_native_tree test_marker_stage test_ml_engine test_ml_engine_plain
 .PHONY: all
 all: rabbittree rabbittree-ml-refine
 
-rabbittree: $(BUILD)/rabbittree.o $(STAGE_OBJECTS)
-	$(CXX) $(LDFLAGS) $(CXXFLAGS) -fopenmp -pthread -o $@ $^ $(LDLIBS) -lz
+# An optional, statically linked HMMER 3.4 / Easel build. Only the search
+# translation units depend on this configuration. Switching back to a plain
+# build must relink the executable even if both sets of objects already exist.
+HMMER_SRC ?= $(shell cat $(BUILD)/nhmmer.config 2>/dev/null)
+HMMER_OBJECTS = $(BUILD)/nhmmer_search.o
+ifneq ($(strip $(HMMER_SRC)),)
+HMMER_LIBS = $(HMMER_SRC)/src/libhmmer.a $(HMMER_SRC)/easel/libeasel.a
+HMMER_OBJECTS += $(BUILD)/vendor/hmmer34/fwdback.o $(BUILD)/vendor/hmmer34/optimal_accuracy.o
+HMMER_OBJECTS += $(BUILD)/vendor/hmmer34/domain.o
+$(BUILD)/vendor/hmmer34/domain.o: vendor/hmmer34/domain.c $(HMMER_SRC)/src/p7_domaindef.c
+	@mkdir -p $(@D)
+	$(CC) $(CPPFLAGS) -O3 -msse2 -ffp-contract=off -pthread -MMD -MP -c $< -o $@
+$(HMMER_OBJECTS): CPPFLAGS += -DRABBIT_TREE_HMMER34 -isystem $(HMMER_SRC)/src -isystem $(HMMER_SRC)/easel
+$(HMMER_OBJECTS): override CXXFLAGS += -fno-fast-math -ffp-contract=off
+$(BUILD)/vendor/hmmer34/fwdback.o $(BUILD)/vendor/hmmer34/optimal_accuracy.o: CXXFLAGS += -msse2 -Wno-write-strings
+endif
+.PHONY: force-hmmer-config
+$(BUILD)/nhmmer.config: force-hmmer-config
+	@mkdir -p $(@D)
+	@echo "$(HMMER_SRC)" | cmp -s - $@ || echo "$(HMMER_SRC)" > $@
+
+$(HMMER_OBJECTS): $(BUILD)/nhmmer.config
+
+rabbittree: $(BUILD)/rabbittree.o $(STAGE_OBJECTS) $(HMMER_OBJECTS) $(HMMER_LIBS)
+	$(CXX) $(LDFLAGS) $(CXXFLAGS) -fopenmp -pthread -o $@ $^ $(LDLIBS) -lz -lm
 
 rabbittree-ml-refine: $(BUILD)/ml_refine_main.o $(BUILD)/ml_refine.o
 	$(CXX) $(LDFLAGS) $(CXXFLAGS) -fopenmp -o $@ $^ $(LDLIBS)
@@ -50,10 +73,35 @@ check-sketch: $(BUILD)/test_native_tree
 	@dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; $(BUILD)/test_native_tree "$$dir"
 
 # Marker seeds, profile alignment, calls, codon phases, translation, grafting.
-# HMMER=<bin directory> adds the comparison of the native search with nhmmer.
 .PHONY: check-markers
 check-markers: $(BUILD)/test_marker_stage
 	@dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; $(BUILD)/test_marker_stage "$$dir" markers/bac31 $(HMMER)
+
+# Reference executable and libraries are needed only for this integration test.
+.PHONY: check-nhmmer
+check-nhmmer: rabbittree $(BUILD)/test_nhmmer
+	@test -n "$(HMMER_SRC)" && test -x "$(HMMER)/nhmmer" || { echo "Set HMMER_SRC and HMMER=<3.4 bin directory>"; exit 1; }
+	@dir=$$(mktemp -d); trap 'rm -rf "$$dir"' EXIT; $(BUILD)/test_nhmmer "$$dir" markers/bac31 "$(HMMER)/nhmmer"
+$(BUILD)/test_nhmmer: $(BUILD)/test_nhmmer.o
+	$(CXX) $(LDFLAGS) $(CXXFLAGS) -pthread -o $@ $^ $(LDLIBS)
+
+ifneq ($(strip $(HMMER_SRC)),)
+check: check-profile-dp
+check-nhmmer: check-profile-dp
+.PHONY: check-profile-dp
+check-profile-dp: $(BUILD)/test_profile_dp
+	$<
+$(BUILD)/test_profile_dp.o: CPPFLAGS += -isystem $(HMMER_SRC)/src -isystem $(HMMER_SRC)/easel
+$(BUILD)/test_profile_dp.o $(BUILD)/test_fwdback.o: $(BUILD)/nhmmer.config
+$(BUILD)/test_fwdback.o: vendor/hmmer34/fwdback.cpp
+	$(CXX) $(CXXFLAGS) -fno-fast-math -ffp-contract=off -std=c++17 -msse2 -Wno-write-strings -isystem $(HMMER_SRC)/src -isystem $(HMMER_SRC)/easel -MMD -MP \
+	    -Dp7_Forward=rt_Forward -Dp7_Backward=rt_Backward -Dp7_ForwardParser=rt_ForwardParser -Dp7_BackwardParser=rt_BackwardParser -c $< -o $@
+$(BUILD)/test_profile_dp: $(BUILD)/test_profile_dp.o $(BUILD)/test_fwdback.o $(BUILD)/vendor/hmmer34/optimal_accuracy.o $(HMMER_LIBS)
+	$(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS) -lm -pthread
+endif
+ifneq ($(and $(HMMER_SRC),$(HMMER)),)
+check: check-nhmmer
+endif
 
 .PHONY: check-ml
 check-ml: $(BUILD)/test_ml_engine $(BUILD)/test_ml_engine_plain
@@ -69,4 +117,4 @@ check: check-sketch check-markers check-ml
 clean:
 	rm -rf _build rabbittree rabbittree-ml-refine
 
--include $(BUILD)/rabbittree.d $(BUILD)/ml_refine_main.d $(STAGE_OBJECTS:.o=.d) $(addprefix $(BUILD)/,$(addsuffix .d,$(TESTS)))
+-include $(BUILD)/rabbittree.d $(BUILD)/ml_refine_main.d $(STAGE_OBJECTS:.o=.d) $(HMMER_OBJECTS:.o=.d) $(BUILD)/test_nhmmer.d $(BUILD)/test_profile_dp.d $(BUILD)/test_fwdback.d $(addprefix $(BUILD)/,$(addsuffix .d,$(TESTS)))

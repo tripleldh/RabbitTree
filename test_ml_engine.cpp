@@ -251,9 +251,10 @@ static std::vector<double> probe(const Patterns& patterns, const Model& model, c
             out.push_back(move.likelihood); out.insert(out.end(), move.lengths.begin(), move.lengths.end());
         }
     }
+    const auto mid = engine.midpoints();
     SprScanner<S, SP> scanner(engine, 3); tested = 0;
     for (size_t e = 0; e < engine.g.edges.size() && tested < 8; ++e) for (int s : {engine.g.edges[e].u, engine.g.edges[e].v}) {
-        SprMove m = scanner.scan(int(e), s);
+        SprMove m = scanner.scan(int(e), s, mid);
         if (m.target_edge < 0) continue;
         ++tested; out.push_back(m.lazy);
         if (scanner.refine(m, 1)) { out.push_back(m.likelihood); out.push_back(m.h_near); out.push_back(m.h_far); out.push_back(m.pendant); }

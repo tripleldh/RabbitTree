@@ -677,8 +677,11 @@ class Index {
           size_t pooled_until=0; // anchors of this strand already handed to the alignment
           const size_t found=first_of[strand+1]-first_of[strand];
           if (!found) continue;
-          uint64_t* const strand_keys=sorted+first_of[strand];
           const uint32_t ref_index=uint32_t(strand/2);
+          gene_anchors[gene_of_[ref_index]]+=found;
+          // The chance calculation caps the required chain at 64.
+          if (found<size_t(std::min(min_seeds_,64))) continue;
+          uint64_t* const strand_keys=sorted+first_of[strand];
           const int64_t shift=lengths_[ref_index];
           std::sort(strand_keys,strand_keys+found);
           const Hits hits{strand_keys,found,shift};
@@ -696,7 +699,6 @@ class Index {
               if (int64_t(a.qpos)>=taken+int64_t(seed_.span)) { ++independent; taken=int64_t(a.qpos); }
           }
           const int required=chain_length(independent,sequence.size(),size_t(shift));
-          gene_anchors[gene_of_[ref_index]]+=hits.size();
           for (size_t first=0;first<hits.size();) {
             size_t last=first+1;
             while (last<hits.size() && hits[last].diagonal-hits[first].diagonal<=band_) ++last;
@@ -737,7 +739,7 @@ class Index {
                         // starts at, and the base of the scanned strand
                         // aligned to it.
                         const bool reverse=strand&1;
-                        const int32_t* node=node_of_.data()+node_first_[ref_index];
+                        const int32_t* node=profiles_->node_of.data()+profiles_->node_first[ref_index];
                         for (size_t t=std::max(first,pooled_until);t<last;++t) {
                             const int64_t rpos=int64_t(hits[t].qpos)-hits[t].diagonal;
                             const int64_t original=reverse ? shift-seed_.span-rpos : rpos;
@@ -791,7 +793,7 @@ class Index {
             return a.key!=b.key ? a.key<b.key : a.diagonal!=b.diagonal ? a.diagonal<b.diagonal : a.t<b.t; });
         auto& loci=scratch.loci; loci.clear();
         for (size_t a=0;a<pooled.size();) {
-            size_t b=a+1; const int64_t gap=std::max(128,models_[pooled[a].key>>1].M/4);
+            size_t b=a+1; const int64_t gap=std::max(128,profiles_->models[pooled[a].key>>1].M/4);
             while (b<pooled.size() && pooled[b].key==pooled[a].key && pooled[b].diagonal-pooled[b-1].diagonal<=gap) ++b;
             loci.emplace_back(a,b); a=b;
         }
@@ -866,7 +868,7 @@ class Index {
             ++out.loci;
             scratch.found.clear();
             const Target target{sequence.data(),int64_t(sequence.size()),bool(key&1)};
-            scratch.aligner.locate(models_[key>>1],target,scratch.chained,options_,scratch.found);
+            scratch.aligner.locate(profiles_->models[key>>1],target,scratch.chained,options_,scratch.found);
             for (auto& hit:scratch.found) local.push_back({key,std::move(hit),false});
         }
         out.cells+=scratch.aligner.cells-cells; out.widened+=uint64_t(scratch.aligner.repeats-widened);
@@ -903,8 +905,13 @@ class Index {
             scratch.hits.push_back(a);
         }
     }
-    std::vector<rabbit_tree::profile::Model> models_;   // by marker
-    std::vector<uint32_t> node_first_; std::vector<int32_t> node_of_; // profile node of every reference base
+    // Seed tiers differ in their postings but use the same reference-to-profile coordinates.
+    struct Profiles {
+        std::vector<rabbit_tree::profile::Model> models;
+        std::vector<uint32_t> node_first;
+        std::vector<int32_t> node_of;
+    };
+    std::shared_ptr<const Profiles> profiles_;
     rabbit_tree::profile::Options options_;
     int budget_=0;
 public:
@@ -940,7 +947,15 @@ public:
             if (status<-1) throw std::runtime_error("Malformed alignment "+path);
         }
         for (uint32_t r=0;r<refs_.size();++r) if (!placed[r]) throw std::runtime_error("Reference of "+refs_[r].gene+" is not a row of its profile alignment");
-        models_=std::move(models); node_first_=std::move(node_first); node_of_=std::move(node_of);
+        profiles_ = std::make_shared<Profiles>(Profiles{std::move(models), std::move(node_first), std::move(node_of)});
+    }
+    void share_profiles(const Index& source) {
+        if (!source.profiles_ || refs_.size() != source.refs_.size())
+            throw std::invalid_argument("Profile reference sets differ");
+        for (size_t i = 0; i < refs_.size(); ++i)
+            if (refs_[i].gene != source.refs_[i].gene || refs_[i].sequence != source.refs_[i].sequence)
+                throw std::invalid_argument("Profile references or their order differ");
+        profiles_ = source.profiles_;
     }
     // Band of the alignment: half-width at a seed, bases per further unit
     // of width away from a seed, and how close to the band edge an
@@ -977,27 +992,39 @@ public:
             lengths_.push_back(uint32_t(seq.size())); longest_=std::max(longest_,seq.size());
             refs_.push_back({pair.first,std::move(seq)});
         }
-        // (code, occurrence) in reference order, then grouped by code.
-        std::vector<std::pair<uint32_t,Occurrence>> listed;
-        for (uint32_t r=0;r<refs_.size();++r)
-            kmers(refs_[r].sequence,seed_,[&](uint32_t code,uint32_t pos,bool reverse,bool) {
-                listed.push_back({code,{r,(pos<<1)|uint32_t(reverse)}});
-            });
-        if (listed.size()>UINT32_MAX) throw std::overflow_error("Too many reference seeds");
-        std::stable_sort(listed.begin(),listed.end(),[](const auto& a,const auto& b) { return a.first<b.first; });
+        // Rank only the codes present in the references. Count and fill each
+        // posting list in reference order, with no sorted occurrence copy.
+        auto visit = [&](auto emit) {
+            for (uint32_t r=0; r<refs_.size(); ++r)
+                kmers(refs_[r].sequence,seed_,[&](uint32_t code,uint32_t pos,bool reverse,bool) {
+                    emit(code,r,(pos<<1)|uint32_t(reverse));
+                });
+        };
         present_.assign((codes+63)/64,0);
-        occurrences_.reserve(listed.size());
-        for (size_t i=0;i<listed.size();++i) {
-            if (i==0 || listed[i].first!=listed[i-1].first) {
-                present_[listed[i].first>>6]|=1ULL<<(listed[i].first&63);
-                offsets_.push_back(uint32_t(i));
-            }
-            occurrences_.push_back(listed[i].second);
-        }
-        offsets_.push_back(uint32_t(listed.size()));
+        uint64_t count=0;
+        visit([&](uint32_t code,uint32_t,uint32_t) {
+            present_[code>>6] |= uint64_t(1) << (code&63);
+            ++count;
+        });
+        if (count>UINT32_MAX) throw std::overflow_error("Too many reference seeds");
         rank_.resize(present_.size());
-        uint32_t before=0;
-        for (size_t w=0;w<present_.size();++w) { rank_[w]=before; before+=uint32_t(__builtin_popcountll(present_[w])); }
+        uint32_t distinct=0;
+        for (size_t w=0; w<present_.size(); ++w) {
+            rank_[w]=distinct;
+            distinct+=uint32_t(__builtin_popcountll(present_[w]));
+        }
+        auto slot = [&](uint32_t code) {
+            const uint64_t lower=(uint64_t(1) << (code&63))-1;
+            return rank_[code>>6]+uint32_t(__builtin_popcountll(present_[code>>6]&lower));
+        };
+        offsets_.assign(size_t(distinct)+1,0);
+        visit([&](uint32_t code,uint32_t,uint32_t) { ++offsets_[slot(code)+1]; });
+        for (size_t i=1; i<offsets_.size(); ++i) offsets_[i]+=offsets_[i-1];
+        occurrences_.resize(size_t(count));
+        auto next=offsets_;
+        visit([&](uint32_t code,uint32_t ref,uint32_t pos_orientation) {
+            occurrences_[next[slot(code)]++]={ref,pos_orientation};
+        });
     }
     // Expected chance chains per contig base and reference strand that a
     // chain may still be explained by; 0 accepts every chain of min_seeds.
@@ -1012,7 +1039,7 @@ public:
     Found search(const std::vector<std::string>& paths,int threads,
                  const std::vector<std::vector<std::string>>& genes,bool align=false) const {
         if (threads<1) throw std::invalid_argument("Positive thread count required");
-        if (align && models_.empty()) throw std::logic_error("No profiles attached");
+        if (align && !profiles_) throw std::logic_error("No profiles attached");
         if (!genes.empty() && genes.size()!=paths.size()) throw std::invalid_argument("Per-input gene filter size mismatch");
         Found found; found.results.resize(paths.size());
         auto& results=found.results;

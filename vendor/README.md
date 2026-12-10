@@ -1,8 +1,7 @@
 # Bundled source dependencies
 
-These are regular source files, not links to a parent checkout. RabbitTree's
-build scripts use only this directory and the RabbitTree source directory.
-Python packages, a C++17/OpenMP compiler, and zlib remain external dependencies.
+These are regular source files, not links to a parent checkout. The ordinary build uses a C++17/OpenMP compiler and zlib. The optional
+embedded nucleotide search also links HMMER 3.4 and Easel 0.49 from HMMER_SRC.
 
 - `rabbittclust/`: the BinDash inverted index, threshold components, optional
   MST grouping, NUMA allocation, and their header dependencies from RabbitTClust.
@@ -13,6 +12,12 @@ Python packages, a C++17/OpenMP compiler, and zlib remain external dependencies.
   RabbitSketch revision `79d799ddb0984a522c2953a5f250d8fb9c6290cb`.
   Some other Sketch type declarations are needed by the shared `SketchInfo.h`;
   only `BinDash.cpp` is compiled, not the other Sketch implementations.
+
+- `hmmer34/` contains the C++ Forward/Backward kernels and a fused posterior
+  decoding and optimal-accuracy fill for HMMER 3.4. The small `domain.c`
+  adapter compiles the pinned domain rescorer against the fused kernels. The worker also uses HMMER's
+  nucleotide search conventions and the linked C libraries. The accompanying
+  license files cover HMMER and Easel respectively.
 
 The snapshot retains the upstream source and license notices unchanged.
 RabbitTClust's license is included at `../LICENSE.txt`; RabbitSketch's is in

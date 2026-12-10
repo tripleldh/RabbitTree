@@ -37,9 +37,24 @@ Sketch 先决定分组、每组一个代表，以及走哪条路线：
 - 三个及以上：只对代表提取 31 个标记，翻译成蛋白质，用 p 距离做 DNJ，再做 LG+Γ4 的
   NNI 和有限半径 SPR。组内子树挂回代表。标记和似然的工作量随分组数而不是组装数增长。
 
-标记搜索默认是 `nhmmer`（`--marker-search nhmmer`）。`--marker-search native` 改用
-扫描里自带的带状剖面比对，这时只要比对也来自这次搜索（`--marker-alignment search`，
-默认如此），就不需要 HMMER。`--marker-alignment hmmalign` 会再用 hmmalign 重比对。
+可在编译时静态链接 HMMER 3.4 和 Easel 0.49。将 `HMMER_SRC` 指向已执行
+`./configure && make` 的 HMMER 3.4 发布版源码目录（x86-64 SSE 构建）：
+
+```bash
+make -j HMMER_SRC=/path/to/hmmer-3.4
+make check HMMER_SRC=/path/to/hmmer-3.4 HMMER=/path/to/reference/bin
+./rabbittree --manifest taxa.tsv --output result --dnj /path/to/ccphylo --threads 128
+```
+
+此构建默认使用 `nhmmer-cpp`。RabbitTree 自身的工作进程完成双链窗口搜索、命中评分和
+坐标还原。Forward/Backward 使用 C++ SIMD 内核，域内逐行计算后验概率并直接填充最优比对矩阵。
+过滤器、域边界判定和比对回溯使用 HMMER 3.4/Easel 实现。默认比对方式 `search` 可直接使用命中的逐列比对。
+
+构建目录会记住 `HMMER_SRC`，后续可直接增量编译。全新工作区中单独运行 `make`，
+或显式指定 `make HMMER_SRC=`，生成使用外部 `nhmmer` 的版本。两种构建均可用
+`--marker-search nhmmer --hmmer DIR` 显式运行原程序作对照。
+`--marker-search native` 使用独立的带状剖面算法，命中和树可能不同。
+`--marker-alignment hmmalign` 需要 `--hmmer DIR` 指定外部比对程序。
 
 精细化默认使用 `min(线程数, 64)` 个线程，SPR 半径 4、8 轮。`--no-refine` 在代表的
 DNJ 之后嫁接并停止。`--route sketch` 不做标记，代表之间只用 Sketch 距离。

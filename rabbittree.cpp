@@ -31,6 +31,7 @@
 #include "json.h"
 #include "marker_phase.h"
 #include "marker_stage.h"
+#include "nhmmer_search.h"
 #include "ml_refine.h"
 #include "sketch_stage.h"
 
@@ -57,7 +58,7 @@ namespace {
 
 struct Options {
     fs::path manifest, output, library;
-    std::string dnj, hmmer, marker_search = "nhmmer", marker_alignment = "search", route = "auto";
+    std::string dnj, hmmer, marker_search = rabbit_tree::has_nhmmer_kernel() ? "nhmmer-cpp" : "nhmmer", marker_alignment = "search", route = "auto";
     int threads = 128, refine_threads = 0, spr_radius = 4, spr_rounds = 8;
     double dp_memory_gib = 24;
     bool no_refine = false, group_refine = false;
@@ -68,12 +69,10 @@ const char* const usage =
     "  --manifest FILE          Tab-separated table with taxon and path columns (at least four assemblies)\n"
     "  --output DIR             New output directory; the tree is DIR/tree.nwk, the record of the run DIR/metrics.json\n"
     "  --dnj FILE               CCPhylo executable (distance trees)\n"
-    "  --hmmer DIR              HMMER bin directory; needed with several Sketch groups unless\n"
-    "                           --marker-search native --marker-alignment search\n"
+    "  --hmmer DIR              HMMER bin directory for external nhmmer or hmmalign\n"
     "  --threads N              (128)\n"
-    "  --marker-search nhmmer|native\n"
-    "                           Profile search of the markers: nhmmer (default), or the banded profile alignment\n"
-    "                           built into the marker scan\n"
+    "  --marker-search nhmmer|nhmmer-cpp|native\n"
+    "                           Embedded HMMER 3.4 search when linked (default), external nhmmer, or banded search\n"
     "  --marker-alignment search|hmmalign\n"
     "                           Profile alignment of the marker calls: as the profile search aligned its hits\n"
     "                           (default), or realigned by hmmalign\n"
@@ -127,7 +126,10 @@ Options options(int argc, char** argv) {
     if (o.refine_threads < 0 || o.refine_threads > 1024 || o.spr_radius < 0 || o.spr_radius > 30 || o.spr_rounds < 0 || o.spr_rounds > 100)
         throw std::invalid_argument("Invalid refinement settings");
     if (!std::isfinite(o.dp_memory_gib) || o.dp_memory_gib <= 0) throw std::invalid_argument("Positive finite DP memory budget required");
-    if (o.marker_search != "nhmmer" && o.marker_search != "native") throw std::invalid_argument("--marker-search takes nhmmer or native");
+    if (o.marker_search != "nhmmer" && o.marker_search != "native" && o.marker_search != "nhmmer-cpp")
+        throw std::invalid_argument("--marker-search takes nhmmer, nhmmer-cpp or native");
+    if (o.marker_search == "nhmmer-cpp" && !rabbit_tree::has_nhmmer_kernel())
+        throw std::invalid_argument("--marker-search nhmmer-cpp requires a build with HMMER_SRC");
     if (o.marker_alignment != "search" && o.marker_alignment != "hmmalign") throw std::invalid_argument("--marker-alignment takes search or hmmalign");
     if (o.route != "auto" && o.route != "sketch") throw std::invalid_argument("--route takes auto or sketch");
     if (o.library.empty()) {
@@ -466,6 +468,12 @@ int run(const Options& o) {
 
 int main(int argc, char** argv) {
     rabbit_tree::settle_allocator();
-    try { return run(options(argc, argv)); }
+    try {
+        if (argc == 6 && std::string_view(argv[1]) == "--nhmmer-batch") {
+            rabbit_tree::search_nhmmer_batch(argv[2], argv[3], argv[4], std::string_view(argv[5]) == "-" ? nullptr : argv[5]);
+            return 0;
+        }
+        return run(options(argc, argv));
+    }
     catch (const std::exception& error) { std::cerr << "rabbittree: " << error.what() << '\n'; return 1; }
 }

@@ -136,6 +136,22 @@ int main(int argc, char** argv) {
         const auto projected = rabbit_tree::marker::project_columns("ggA-CtGTaa", "**9.9*8***", "..xxx.xx..", "GGACTGTAA", 5, 0, 5, true);
         expect(projected == "A-C-T", "a profile path keeps confident match columns");
     }
+    {
+        // One palindromic query seed has two orientations per posting. Repeated
+        // positions count separately; an identical reference in one gene counts once.
+        using rabbit_tree::marker::Index;
+        Index index({{"a","ACGTACGTACGT"},{"a","ACGTACGTACGT"},{"b","ACGTACGT"}},8,64,3,0);
+        const auto path = dir + "/postings.fna";
+        std::ofstream(path) << ">query\nACGTACGT\n";
+        const auto all = index.collect({path},1);
+        const auto& hits = all.results()[0];
+        expect(index.stats().reference_occurrences == 6 && hits.anchors == 6 &&
+               hits.gene_anchors[0] == 4 && hits.gene_anchors[1] == 2 && all.windows() == 0,
+               "short strands preserve posting counts and do not form a chain");
+        const auto restricted = index.collect({path},1,{{"b"}});
+        expect(restricted.results()[0].anchors == 2 && restricted.results()[0].gene_anchors[0] == 0,
+               "filtered postings retain the requested gene only");
+    }
     if (failures) std::cerr << failures << " marker checks failed\n";
     return failures ? 1 : 0;
 }

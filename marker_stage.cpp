@@ -107,7 +107,7 @@ MarkerStage::MarkerStage(std::vector<std::string> labels, std::vector<std::strin
     const auto& o = settings;
     if (labels.size() != paths.size() || labels.size() < 3 || std::set<std::string>(labels.begin(), labels.end()).size() != labels.size())
         throw std::invalid_argument("At least three uniquely labelled inputs required");
-    if ((o.search != "nhmmer" && o.search != "native") || (o.alignment != "search" && o.alignment != "hmmalign"))
+    if ((o.search != "nhmmer" && o.search != "nhmmer-cpp" && o.search != "native") || (o.alignment != "search" && o.alignment != "hmmalign"))
         throw std::invalid_argument("Unknown marker search or alignment");
     if (o.hmmer.empty() && (o.search == "nhmmer" || o.alignment == "hmmalign"))
         throw std::invalid_argument("The HMMER directory is required by the nhmmer search and by hmmalign");
@@ -205,7 +205,8 @@ const MarkerSummary& MarkerStage::run() {
                     }
                 }
             }
-            finder.attach(o.library);
+            if (!needed) finder.attach(o.library);
+            else finder.share_profiles(index);
             finder.set_band(o.band_width, o.band_spread, 3, true, float(o.band_posterior));
             uint64_t bases = 0;
             if (!task_input.empty()) {
@@ -308,11 +309,21 @@ const MarkerSummary& MarkerStage::run() {
             std::vector<Job> jobs;
             std::vector<Scan::Batch> files;
             for (uint32_t gene : gene_order) {
-                const auto& members = per_gene[gene];
+                auto& members = per_gene[gene];
+                // Each process retains workspace for its longest window. Pack
+                // similar DP footprints together so shorter windows share a
+                // smaller high-water mark. Keep input order for equal footprints.
+                std::stable_sort(members.begin(), members.end(), [&](uint32_t a, uint32_t b) {
+                    return search_cells(widths[gene], size_of(a)) > search_cells(widths[gene], size_of(b));
+                });
                 int64_t longest = 0;
                 for (uint32_t window : members) longest = std::max(longest, size_of(window));
                 const double floor = double(80 * search_cells(widths[gene], longest));
-                const auto batches = split_work(members.size(), [&](size_t k) { return cost_of(members[k]); }, budget, floor);
+                // A large profile can occupy only a fraction of the available
+                // workers under the DP memory budget; amortize each such launch.
+                const int64_t lanes = std::max<int64_t>(1, std::min<int64_t>(threads, memory.capacity() / search_memory(widths[gene], longest)));
+                const double batch_work = budget * double(threads) / double(lanes);
+                const auto batches = split_work(members.size(), [&](size_t k) { return cost_of(members[k]); }, batch_work, floor);
                 for (size_t batch = 0; batch < batches.size(); ++batch) {
                     const std::string tag = prefix + genes[gene] + "_" + std::to_string(batch);
                     Scan::Batch file;
@@ -336,10 +347,17 @@ const MarkerSummary& MarkerStage::run() {
             const std::string target = out + "/search/" + job.tag + ".tbl", report = out + "/search/" + job.tag + ".out";
             Command command;
             // The search aligns every hit it reports; printing those alignments costs it nothing more.
-            command.arguments = {o.hmmer + "/nhmmer", "--cpu", "0", "--seed", "42", "--dna", "--tformat", "fasta", "-Z", "10", "-E", "1e-7", "--incE", "1e-7"};
-            if (reuse) command.arguments.insert(command.arguments.end(), {"--notextw", "-o", report});
-            else command.arguments.insert(command.arguments.end(), {"--noali", "-o", "/dev/null"});
-            command.arguments.insert(command.arguments.end(), {"--tblout", target, profile_path(job.gene), job.source});
+            if (o.search == "nhmmer-cpp") {
+                // Use the same executable in an isolated worker: DP memory is
+                // returned to the system before the next batch takes its slot.
+                command.arguments = {"/proc/self/exe", "--nhmmer-batch", profile_path(job.gene),
+                                     job.source, target, reuse ? report : "-"};
+            } else {
+                command.arguments = {o.hmmer + "/nhmmer", "--cpu", "0", "--seed", "42", "--dna", "--tformat", "fasta", "-Z", "10", "-E", "1e-7", "--incE", "1e-7"};
+                if (reuse) command.arguments.insert(command.arguments.end(), {"--notextw", "-o", report});
+                else command.arguments.insert(command.arguments.end(), {"--noali", "-o", "/dev/null"});
+                command.arguments.insert(command.arguments.end(), {"--tblout", target, profile_path(job.gene), job.source});
+            }
             command.output = out + "/search/" + job.tag + ".log"; command.exclusive = true;
             command.environment = process_environment; command.timeout = 600;
             const double launched = now();
