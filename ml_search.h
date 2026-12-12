@@ -1,13 +1,10 @@
 #pragma once
 
-// Model fitting and topology search on top of ml_engine.h: scale/shape/rate
+// Model fitting and topology search on top of ml_engine.h: scale/shape
 // fitting on a site subset, parallel NNI rounds with dirty-edge tracking, and
 // radius-limited SPR with lazy screening and exact re-evaluation. Every
 // accepted batch is verified by a fresh full-tree likelihood.
 #include "ml_engine.h"
-#include <chrono>
-#include <functional>
-#include <iostream>
 
 namespace rabbit_tree { namespace ml {
 
@@ -30,50 +27,27 @@ double golden_log(F value, double low, double high, double start, int evaluation
     return std::exp(best_x);
 }
 
-struct ModelFit { double scale = 1, alpha = 1, likelihood = 0; std::array<double, 6> rates{{1, 1, 1, 1, 1, 1}}; int evaluations = 0; };
-
-// Fits a global branch-length scale, the Gamma shape and (DNA only) the GTR
-// exchangeabilities on the engine's own pattern set. The engine's graph and
-// model are updated in place.
-template<int S, int SP>
-ModelFit fit_model(Engine<S, SP>& engine, bool fit_scale, bool fit_rates, std::array<double, 6> rates, int sweeps) {
-    ModelFit fit; fit.alpha = engine.model.alpha; fit.rates = rates;
-    double current = engine.compute(false); ++fit.evaluations;
+// Fit LG branch scale and Gamma shape on a fixed subset of sites.
+inline void fit_model(Engine<20, 20>& engine, bool fit_scale) {
+    double current = engine.compute(false);
     auto accept = [&](double candidate) { if (candidate > current) { current = candidate; return true; } return false; };
-    for (int sweep = 0; sweep < sweeps; ++sweep) {
-        if (fit_scale) {
-            const auto base = engine.g.edges;
-            auto apply = [&](double scale) {
-                for (size_t e = 0; e < base.size(); ++e) engine.g.edges[e].length = std::max(kMinLength, std::min(kMaxLength, base[e].length * scale));
-                engine.lengths_changed();
-            };
-            double best = 0;
-            const double scale = golden_log([&](double x) { apply(x); ++fit.evaluations; return engine.compute(false); }, 0.2, 8, 1, 10, &best);
-            if (accept(best)) { apply(scale); fit.scale *= scale; } else apply(1);
-        }
-        {
-            const Model before = engine.model; double best = 0;
-            const double alpha = golden_log([&](double x) { Model m = before; m.set_alpha(x); engine.set_model(m); ++fit.evaluations; return engine.compute(false); },
-                                            0.05, 20, before.alpha, 10, &best);
-            Model m = before; if (accept(best)) { m.set_alpha(alpha); fit.alpha = alpha; }
-            engine.set_model(m);
-        }
-        // All six coordinates move: the model renormalizes, and varying the
-        // last rate rescales the other five together.
-        if (fit_rates && S == 4) for (int coordinate = 0; coordinate < 6; ++coordinate) {
-            const Model before = engine.model; double best = 0;
-            auto build = [&](double x) {
-                auto trial = fit.rates; trial[coordinate] = x;
-                std::array<double, 4> pi{{before.pi[0], before.pi[1], before.pi[2], before.pi[3]}};
-                return Model::gtr(pi, trial, before.alpha);
-            };
-            const double rate = golden_log([&](double x) { engine.set_model(build(x)); ++fit.evaluations; return engine.compute(false); },
-                                           0.02, 50, fit.rates[coordinate], 8, &best);
-            if (accept(best)) { fit.rates[coordinate] = rate; engine.set_model(build(rate)); } else engine.set_model(before);
-        }
+    if (fit_scale) {
+        const auto base = engine.g.edges;
+        auto apply = [&](double scale) {
+            for (size_t e = 0; e < base.size(); ++e) engine.g.edges[e].length = std::max(kMinLength, std::min(kMaxLength, base[e].length * scale));
+            engine.lengths_changed();
+        };
+        double best = 0;
+        const double scale = golden_log([&](double x) { apply(x); return engine.compute(false); }, 0.2, 8, 1, 10, &best);
+        if (accept(best)) apply(scale); else apply(1);
     }
-    fit.likelihood = current;
-    return fit;
+    {
+        const Model before = engine.model; double best = 0;
+        const double alpha = golden_log([&](double x) { Model m = before; m.set_alpha(x); engine.set_model(m); return engine.compute(false); },
+                                        0.05, 20, before.alpha, 10, &best);
+        Model m = before; if (accept(best)) m.set_alpha(alpha);
+        engine.set_model(m);
+    }
 }
 
 struct SprMove {
@@ -108,12 +82,12 @@ inline bool apply_spr(Graph& g, const SprMove& m) {
     return true;
 }
 
-// Requires Engine::prepare_all() on the scanned engine.
+// All incoming messages at nodes visited by a scan must be current.
 template<int S, int SP>
 class SprScanner {
 public:
     using Eng = Engine<S, SP>; using Vec = typename Eng::Vec; using Ref = typename Eng::Ref; using Pre = typename Eng::Pre;
-    SprScanner(const Eng& engine, int radius) : eng_(engine), radius_(radius), incoming_(radius + 1) {}
+    SprScanner(const Eng& engine, int radius) : eng_(engine), radius_(radius), incoming_(radius + 1), joint_(radius + 1) {}
 
     // Best lazy insertion of one pruned subtree within the radius.
     SprMove scan(int prune_edge, int subtree_node, const typename Eng::Midpoints& mid) {
@@ -126,14 +100,14 @@ public:
         // The pruned subtree meets every target in spectral form, built once.
         const Pre pruned = eng_.pre(prune_edge, subtree_node);
         tip_codes_ = pruned.codes;
-        eng_.spectral_all(pruned, spectral_, subtree_e_);
+        eng_.project(pruned, projected_, true);
         best_ = SprMove(); best_.prune_edge = prune_edge; best_.subtree_node = subtree_node; best_.lazy = -std::numeric_limits<double>::infinity();
         const double merged = std::min(kMaxLength, g.edges[ea].length + g.edges[eb].length);
         for (int side = 0; side < 2; ++side) {
             const int near_edge = side ? eb : ea, far_edge = side ? ea : eb, start = g.other(near_edge, p), behind = g.other(far_edge, p);
             if (g.leaf[start] >= 0) continue;
-            eng_.carry(eng_.pre(far_edge, behind), merged, incoming_[0], local_);
-            path_.assign(1, start); descend(start, near_edge, 0, mid);
+            const auto incoming = eng_.carry_indexed(eng_.pre(far_edge, behind), merged, incoming_[0], local_);
+            path_.assign(1, start); descend(start, near_edge, 0, mid, incoming);
         }
         return best_;
     }
@@ -180,22 +154,23 @@ private:
     const Eng& eng_; int radius_;
     typename Eng::Local local_;
     std::vector<Vec> incoming_; // message carried to the near end of the edges at each depth
+    std::vector<typename Eng::JointRows> joint_;
     Vec here_, third_, half_a_, half_b_, joined_, far_, subtree_; // refine only
-    std::vector<double> spectral_; std::vector<int32_t> subtree_e_; const uint8_t* tip_codes_ = nullptr; double pendant_ = 0;
+    typename Eng::Projection projected_; const uint8_t* tip_codes_ = nullptr; double pendant_ = 0;
     std::vector<int> path_; SprMove best_;
 
-    void descend(int x, int via, int depth, const typename Eng::Midpoints& mid) {
+    void descend(int x, int via, int depth, const typename Eng::Midpoints& mid, const typename Eng::Src& incoming) {
         const Graph& g = eng_.g;
         int onward[2], count = 0;
         for (int e : g.adj[x]) if (e != via) onward[count++] = e;
         for (int k = 0; k < 2; ++k) {
             const int f = onward[k], third = onward[k ^ 1], y = g.other(f, x);
             const bool deeper = depth + 1 < radius_ && g.leaf[y] < 0;
-            eng_.insertion(tip_codes_, spectral_, subtree_e_, incoming_[depth], eng_.arrive(third, g.other(third, x)),
-                           eng_.pre(f, y), mid, f, y, local_.coef, deeper ? &incoming_[depth + 1] : nullptr);
+            const auto next = eng_.insertion(tip_codes_, projected_, incoming, eng_.arrive(third, g.other(third, x)),
+                           eng_.pre(f, y), mid, f, y, local_.coef, deeper ? &incoming_[depth + 1] : nullptr, joint_[depth]);
             const double score = local_.coef.fit(pendant_, 2).second;
             if (score > best_.lazy) { best_.lazy = score; best_.target_edge = f; best_.near_node = x; best_.path = path_; }
-            if (deeper) { path_.push_back(y); descend(y, f, depth + 1, mid); path_.pop_back(); }
+            if (deeper) { path_.push_back(y); descend(y, f, depth + 1, mid, next); path_.pop_back(); }
         }
     }
 };
@@ -206,38 +181,23 @@ struct SearchOptions {
     int passes = 2;             // five-branch fitting passes
     int smooth_passes = 2;      // Jacobi branch sweeps between search phases
     int outer = 3;              // NNI-converge / smooth alternations
-    double converge = 0;        // stop alternating when one pass gains less than this fraction of |logL| (0: only when nothing moves)
-    int spr_radius = 0;         // 0 disables SPR
-    int spr_rounds = 0;
+    int spr_radius = 4;
+    int spr_rounds = 8;
     int spr_budget = 384;       // exact re-evaluations per SPR round
     double spr_margin = 2;      // lazy log-likelihood slack on the screening sites
-    const Patterns* spr_patterns = nullptr; // optional subset for lazy screening
-    bool verbose = false;
-    std::ostream* log = nullptr; // where the verbose lines go; standard error when not set
-    std::function<void(const Graph&, double)> after_nni; // called once with the NNI-converged tree
 };
-struct PhaseRecord { std::string phase; double likelihood = 0, seconds = 0; int evaluated = 0, fitted = 0, accepted = 0; };
 struct SearchTrace {
-    double initial_likelihood = 0, final_likelihood = 0;
+    double initial_likelihood = 0, nni_likelihood = 0, final_likelihood = 0;
     int nni_rounds = 0, nni_accepted = 0, spr_rounds = 0, spr_accepted = 0;
-    std::vector<PhaseRecord> phases;
 };
 
 template<int S, int SP>
 SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& options) {
-    using Clock = std::chrono::steady_clock;
-    SearchTrace trace; const auto start = Clock::now();
-    auto seconds = [&] { return std::chrono::duration<double>(Clock::now() - start).count(); };
-    auto record = [&](const std::string& phase, double ll, int evaluated, int fitted, int accepted) {
-        trace.phases.push_back({phase, ll, seconds(), evaluated, fitted, accepted});
-        if (options.verbose) (options.log ? *options.log : std::cerr) << "ml_search " << phase << " logL=" << std::setprecision(12) << ll << " evaluated=" << evaluated
-            << " fitted=" << fitted << " accepted=" << accepted << " seconds=" << std::setprecision(4) << seconds() << "\n";
-    };
+    SearchTrace trace;
     double ll = engine.likelihood(); trace.initial_likelihood = ll;
     auto smooth = [&](int passes) {
         for (int pass = 0; pass < passes; ++pass) {
             const double next = engine.branch_pass(ll); const bool done = next - ll < 0.05; ll = next;
-            record("branch_pass", ll, int(engine.g.edges.size()), 0, 0);
             if (done) break;
         }
     };
@@ -250,7 +210,6 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
         for (int round = 0; round < options.max_rounds; ++round) {
             auto result = engine.nni_round(ll, active, options.fit_budget, options.passes);
             ll = result.after; ++trace.nni_rounds; trace.nni_accepted += result.accepted; accepted_total += result.accepted;
-            record(active.empty() ? "nni_full" : "nni_local", ll, result.screened, result.fitted, result.accepted);
             if (!result.accepted) break;
             const Graph& g = engine.g;
             for (auto& move : result.chosen) { touched.push_back(g.edges[move.edge].u); touched.push_back(g.edges[move.edge].v); } std::vector<int> distance(g.leaf.size(), -1), queue;
@@ -266,24 +225,42 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
     // rooted at the listed nodes.
     auto spr_round = [&](const std::vector<char>& region) {
         const Graph& g = engine.g;
-        std::unique_ptr<Engine<S, SP>> subset; const Engine<S, SP>* screen = &engine; double screen_ll = ll;
-        if (options.spr_patterns) { subset.reset(new Engine<S, SP>(*options.spr_patterns, engine.model, g)); screen_ll = subset->compute(true); screen = subset.get(); }
-        engine.prepare_all();
         std::vector<std::pair<int, int>> prunes;
         for (size_t e = 0; e < g.edges.size(); ++e) for (int s : {g.edges[e].u, g.edges[e].v}) {
             const int p = g.other(int(e), s);
             if (g.leaf[p] < 0 && (region.empty() || region[p] || region[s])) prunes.push_back({int(e), s});
         }
-        const auto mid = screen->midpoints();
+        // In a local round only the actual prune neighbourhoods need
+        // midpoint tables. Include the far end of the last visited edge.
+        std::vector<int> nodes;
+        std::vector<char> active;
+        if (region.empty()) engine.prepare_all();
+        else {
+            active.assign(g.leaf.size(), 0);
+            auto add = [&](int node) {
+                if (!active[node]) { active[node] = 1; nodes.push_back(node); }
+            };
+            for (const auto& p : prunes) add(g.other(p.first, p.second));
+            size_t first = 0;
+            for (int step = 0; step <= options.spr_radius && first < nodes.size(); ++step) {
+                const size_t end = nodes.size();
+                while (first < end) {
+                    const int v = nodes[first++];
+                    for (int e : g.adj[v]) add(g.other(e, v));
+                }
+            }
+            engine.prepare(nodes);
+        }
+        const auto mid = engine.midpoints(active);
         std::vector<SprMove> found(prunes.size());
         #pragma omp parallel
         {
-            SprScanner<S, SP> scanner(*screen, options.spr_radius);
+            SprScanner<S, SP> scanner(engine, options.spr_radius);
             #pragma omp for schedule(dynamic, 4)
             for (long j = 0; j < long(prunes.size()); ++j) found[j] = scanner.scan(prunes[j].first, prunes[j].second, mid);
         }
         std::vector<SprMove> kept;
-        for (auto& m : found) if (m.target_edge >= 0 && m.lazy > screen_ll - options.spr_margin) kept.push_back(m);
+        for (auto& m : found) if (m.target_edge >= 0 && m.lazy > ll - options.spr_margin) kept.push_back(m);
         std::sort(kept.begin(), kept.end(), [](const SprMove& a, const SprMove& b) { return a.lazy != b.lazy ? a.lazy > b.lazy : a.prune_edge < b.prune_edge; });
         if (int(kept.size()) > options.spr_budget) kept.resize(options.spr_budget);
         std::vector<char> valid(kept.size(), 0);
@@ -306,7 +283,6 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
             if (conflict) continue;
             chosen.push_back(m); for (int v : touched) used[v] = 1;
         }
-        const int evaluated = int(prunes.size()), fitted = int(kept.size());
         const Graph original = engine.g; int accepted = 0;
         while (!chosen.empty()) {
             engine.g = original; int applied = 0;
@@ -324,16 +300,15 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
         }
         if (!accepted) { engine.g = original; ll = engine.likelihood(); }
         ++trace.spr_rounds; trace.spr_accepted += accepted;
-        record("spr", ll, evaluated, fitted, accepted);
         return accepted;
     };
     for (int outer = 0; outer < options.outer; ++outer) {
         const double before = ll;
         const int accepted = nni_converge();
         smooth(options.smooth_passes);
-        if (!accepted || ll - before < options.converge * std::abs(ll)) break;
+        if (!accepted || ll - before < 0) break;
     }
-    if (options.after_nni) options.after_nni(engine.g, ll);
+    trace.nni_likelihood = ll;
     // The first SPR round scans every subtree; later rounds rescan only
     // subtrees within reach of what the previous round changed.
     std::vector<char> region;

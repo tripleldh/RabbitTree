@@ -1,7 +1,6 @@
 #include "alignment_evidence.h"
 #include "backbone_selection.h"
 #include "flank_sketch.h"
-#include "group_alignment.h"
 #include "group_trees.h"
 #include "placement.h"
 #include "sketch_store.h"
@@ -282,9 +281,14 @@ static void check_core_flanks(const std::string& scratch_dir) {
                     "Core fixture must contain six unique shared loci and one separate-group locus");
         CoreFlanks actual;
         actual.build(selected_sources, selected_inputs, selected_groups, arm, seed, budget, minimum, threads);
+        CoreFlanks packed;
+        packed.build(selected_sources, selected_inputs, selected_groups, arm, seed, budget, minimum, threads, false, true);
         require(actual.groups() == usable && actual.windows() == windows, "Core intersection/group counts differ");
         for (size_t a = 0; a < order.size(); ++a) for (size_t b = a; b < order.size(); ++b) {
             if (selected_groups[a] != selected_groups[b]) continue; // Store guards cross-component use.
+            const auto before = actual.compare(a, b), after = packed.compare(a, b);
+            require(before.shared == after.shared && before.differences == after.differences,
+                    "Variable-base packing changed core distance counts");
             const auto& keys = retained[selected_groups[a]];
             uint64_t different = 0;
             for (auto key : keys) {
@@ -319,6 +323,46 @@ static void check_core_flanks(const std::string& scratch_dir) {
     verify(order, 64, 1, 4);
     verify(order, 4, 3, 4);
 
+    // A usable, entirely constant core has a nonzero denominator even though
+    // its packed row has no words. The minimum-evidence fallback must not fire.
+    {
+        const size_t copies = 12;
+        std::vector<SketchInfo> same(copies, inputs[3]);
+        std::vector<FlankSketch> shared(copies, sources[3]);
+        std::vector<uint32_t> group(copies, 0);
+        CoreFlanks dense, packed;
+        dense.build(shared, same, group, arm, seed, 64, 1, 2);
+        packed.build(shared, same, group, arm, seed, 64, 1, 2, false, true);
+        const auto count = packed.compare(0, copies-1);
+        require(!dense.row(0).empty() && packed.row(0).empty() &&
+                count.shared == dense.row(0).size() && count.differences == 0,
+                "Packing a constant core lost its denominator");
+    }
+
+    // Compare the per-bin bound on genuine minima with a scan of their
+    // complete union, including repeated keys and groups without a core.
+    for (uint32_t bins : {3U, 19U, 64U}) {
+        std::vector<FlankSketch> minima(sample_count), fallback;
+        for (size_t i = 0; i < records.size(); ++i) {
+            minima[i].reset(bins);
+            std::vector<uint8_t> repeated(bins);
+            for (const auto& seq : records[i])
+                minima[i].add_contig(seq.data(), seq.size(), arm, seed, repeated);
+            minima[i].finish(repeated);
+        }
+        CoreFlanks exhaustive, bounded;
+        exhaustive.build(minima, inputs, groups, arm, seed, bins, 1, 1);
+        bounded.build(fallback, inputs, groups, arm, seed, bins, 1, 4, true);
+        require(exhaustive.groups() == bounded.groups() && exhaustive.windows() == bounded.windows(),
+                "Per-bin minima bound changed the number of core windows");
+        for (size_t i = 0; i < records.size(); ++i) {
+            require(exhaustive.row(i) == bounded.row(i), "Per-bin minima bound changed a core row");
+            if (bounded.row(i).empty() && groups[i] != 72)
+                require(fallback[i].keys == minima[i].keys && fallback[i].middles == minima[i].middles,
+                        "Per-bin minima bound changed the fallback sketch");
+        }
+    }
+
     // The record-length audit must fail before accepting stale FASTA inputs,
     // including a mismatch in a member reached after the first batch.
     for (unsigned bad_member : {0U, 40U, 66U}) {
@@ -333,6 +377,64 @@ static void check_core_flanks(const std::string& scratch_dir) {
         }
         require(rejected, "Core FASTA length change went undetected");
     }
+}
+
+static void check_outgroups(const std::string& dir) {
+    constexpr uint32_t bins = 64;
+    std::mt19937 random(8403);
+    std::vector<std::string> paths, labels;
+    for (int i = 0; i < 48; ++i) {
+        std::string seq(320, 'A');
+        for (char& base : seq) base = "ACGT"[random() % 4];
+        const std::string name = "rep" + std::to_string(i);
+        labels.push_back(name);
+        // Several IDs have the same signature. Both scans must break ties
+        // according to representative order, including all-zero match counts.
+        paths.push_back(i % 5 == 1 ? paths.back() : dir + "/" + name + ".fa");
+        if (i % 5 != 1) std::ofstream(paths.back()) << '>' << name << '\n' << seq << '\n';
+    }
+    SketchStore store(bins, 19, 42);
+    store.build(paths, labels, 2);
+    std::vector<uint32_t> reps(paths.size());
+    std::iota(reps.begin(), reps.end(), 0);
+    std::shuffle(reps.begin(), reps.end(), random);
+    auto check_order = [&](size_t count) {
+        std::vector<uint32_t> selected(reps.begin(), reps.begin()+count), queries(count);
+        std::iota(queries.begin(), queries.end(), 0);
+        const auto actual = store.nearest_outgroups(selected, queries, 2);
+        for (uint32_t g : queries) {
+            uint32_t expected = UINT32_MAX;
+            double best = std::numeric_limits<double>::infinity();
+            for (uint32_t h : queries) if (h != g) {
+                const double d = store.distance(selected[g], selected[h]);
+                if (d < best) { best = d; expected = selected[h]; }
+            }
+            require(actual[g] == expected, "Indexed outgroup differs from exhaustive BinDash distances");
+        }
+    };
+    check_order(8);
+    check_order(40);
+    // Compare the production grouping with a direct graph traversal. The
+    // first manifest member of each component determines its label.
+    for (double cutoff : {0., 0.05, 0.15, 1.}) {
+        std::vector<uint32_t> expected(paths.size(), UINT32_MAX);
+        uint32_t count = 0;
+        for (uint32_t root = 0; root < paths.size(); ++root) {
+            if (expected[root] != UINT32_MAX) continue;
+            expected[root] = count++;
+            std::vector<uint32_t> queue{root};
+            for (size_t k = 0; k < queue.size(); ++k)
+                for (uint32_t j = 0; j < paths.size(); ++j)
+                    if (expected[j] == UINT32_MAX && store.distance(queue[k], j) <= cutoff) {
+                        expected[j] = expected[root];
+                        queue.push_back(j);
+                    }
+        }
+        require(store.components(cutoff, 2) == expected, "Indexed grouping differs from direct distances");
+    }
+    const auto before = store.distance(reps[1], reps[2]);
+    store.release_index(2);
+    require(store.distance(reps[1], reps[2]) == before, "Index release changed a packed signature");
 }
 
 static void check_selection() {
@@ -358,13 +460,6 @@ static void check_placement(const std::string& scratch_dir) {
             std::abs(interior.pendant - .4) < 1e-12, "Incorrect internal-edge placement");
     auto at_tip = work.fit(tree, {a,b,c,d}, {0,3,4,6});
     require(at_tip.child == a && at_tip.distal == 0 && at_tip.pendant == 0, "Zero-distance placement");
-    tree.attach({interior, interior, at_tip}, {"X","Y","Z"});
-    tree.write(path);
-    auto full = BackboneTree::read(path);
-    require(full.tips.size() == 7 && full.nodes[full.tips.at("X")].parent == full.nodes[full.tips.at("Y")].parent,
-            "Lost query or resolved an exact attachment tie");
-    require(full.nodes[full.tips.at("A")].parent == full.nodes[full.tips.at("Z")].parent,
-            "Lost the backbone leaf at a zero-distance placement");
 }
 
 static void check_alignment_evidence(const std::string& scratch_dir) {
@@ -375,13 +470,13 @@ static void check_alignment_evidence(const std::string& scratch_dir) {
     a[20] = 'a';                                          // lower case is the same residue
     { std::ofstream out(path); out << ">x\n" << a.substr(0, 30) << "\n" << a.substr(30) << "\n>y\n" << b << "\n>z\n" << c << "\n"; }
     const std::vector<std::string> labels{"x", "y", "z"};
-    const auto evidence = AlignmentEvidence::read(path, labels, true);
+    const auto evidence = AlignmentEvidence::read(path, labels);
     require(evidence.size() == 3 && evidence.columns() == 70, "Evidence alignment dimensions differ");
     require(std::abs(evidence.distance(0, 1) - 2.0 / 68.0) < 1e-15 && evidence.distance(1, 0) == evidence.distance(0, 1),
             "Evidence p-distance must count mismatches over jointly observed columns");
     require(evidence.distance(0, 0) == 0 && evidence.distance(0, 2) == 1, "Identical rows are 0; rows sharing nothing are 1");
     bool rejected = false;
-    try { AlignmentEvidence::read(path, {"y", "x", "z"}, true); } catch (const std::runtime_error&) { rejected = true; }
+    try { AlignmentEvidence::read(path, {"y", "x", "z"}); } catch (const std::runtime_error&) { rejected = true; }
     require(rejected, "Evidence rows must follow the manifest order");
     const std::string matrix = scratch_dir + "/evidence.phy";
     evidence.matrix(matrix, {0, 1}, labels, 2);
@@ -461,54 +556,15 @@ static void check_group_trees(const std::string& scratch_dir) {
             std::abs(cherry.nodes[cherry.tips.at("P")].length - 0.2) < 1e-12, "Two members form a cherry");
 }
 
-static void check_group_alignment_and_rooting(const std::string& scratch_dir) {
-    // Three words of 32 bases: member rows differ at word 0 position 0, word 1 position 5 and word 2 position 31.
-    auto word = [](std::initializer_list<std::pair<int, int>> bases) {
-        uint64_t value = 0;
-        for (auto [position, base] : bases) value |= uint64_t(base) << (2 * position);
-        return value;
-    };
-    const std::vector<uint64_t> a{word({{0, 0}, {1, 1}}), word({{5, 2}}), word({{31, 3}, {2, 2}})},
-                                b{word({{0, 1}, {1, 1}}), word({{5, 2}}), word({{31, 3}, {2, 2}})},
-                                c{word({{0, 1}, {1, 1}}), word({{5, 3}}), word({{31, 0}, {2, 2}})},
-                                d{word({{0, 0}, {1, 1}}), word({{5, 3}}), word({{31, 3}, {2, 2}})};
-    const auto all = variable_columns({&a, &b, &c, &d}, 100, 1);
-    require(all.columns == 96 && all.variable == 3 && all.rows.size() == 4, "Variable-column bookkeeping differs");
-    require(all.rows[0] == "AGT" && all.rows[1] == "CGT" && all.rows[2] == "CTA" && all.rows[3] == "ATT",
-            "Variable core columns differ");
-    const auto thinned = variable_columns({&a, &b, &c, &d}, 2, 2);
-    require(thinned.variable == 3 && thinned.rows[0].size() == 2 && thinned.rows[0] == "AG",
-            "Thinning must keep evenly spaced varying columns in order");
-    bool rejected = false;
-    try { const std::vector<uint64_t> shorter{0}; variable_columns({&a, &shorter}, 10, 1); } catch (const std::invalid_argument&) { rejected = true; }
-    require(rejected, "Rows of different lengths must be rejected");
-
-    // Rooting a refined (unrooted) group tree by the distances of the nearest outside lineage.
-    const auto tree = scratch_dir + "/refined.nwk", outside = scratch_dir + "/refined.outside";
-    std::ofstream(tree) << "(A:1,B:1,C:2);\n";
-    std::ofstream(outside) << "A\t2.7\nB\t2.7\nC\t0.7\n";
-    root_by_outside(tree, outside);
-    const auto rooted = BackboneTree::read(tree);
-    bool at_c = false;
-    for (int child : rooted.nodes[0].children)
-        if (rooted.nodes[child].name == "C") at_c = std::abs(rooted.nodes[child].length - 0.5) < 1e-9;
-    require(rooted.nodes[0].children.size() == 2 && at_c && std::abs(leaf_distance(rooted, "A", "C") - 3) < 1e-9,
-            "Group tree was not rooted on the edge nearest the outside lineage");
-    std::ofstream(outside) << "A\t2.7\nB\t2.7\n";
-    rejected = false;
-    try { root_by_outside(tree, outside); } catch (const std::runtime_error&) { rejected = true; }
-    require(rejected, "Outside distances must cover every leaf");
-}
-
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
     check_group_trees(argv[1]);
-    check_group_alignment_and_rooting(argv[1]);
     check_alignment_evidence(argv[1]);
     check_windows();
     check_window_visitor();
     check_core_key_index();
     check_core_flanks(argv[1]);
+    check_outgroups(argv[1]);
     check_selection();
     check_placement(argv[1]);
 }

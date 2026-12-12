@@ -25,12 +25,17 @@
  * operations: posterior decoding uses these same scaled probabilities.
  */
 #include <math.h>
-#include <memory>
 #include <emmintrin.h>
+#include <algorithm>
+#include <memory>
+#include <cstring>
+#include <new>
+#include <type_traits>
 extern "C" {
 #include "hmmer.h"
 #include "esl_sse.h"
 }
+#include "domain_rows.h"
 
 // An extended deletion only multiplies the carry by a probability. Once
 // all four lanes are zero, the rest of this pass (and all later ones) add zero.
@@ -38,69 +43,14 @@ static inline bool zero_carry(__m128 carry) {
     return _mm_movemask_ps(_mm_cmpeq_ps(carry, _mm_setzero_ps())) == 15;
 }
 
-struct DeleteTerm { __m128 value; };
-
-// The deletion recurrence has a long serial dependency on the preceding
-// profile column. Evaluate four consecutive runs independently and then
-// repair the start of each run with its true incoming value. As soon as
-// a repaired vector matches the stored vector bit for bit, every later
-// value in that run is already exact. There is no tolerance or length cap.
-template<bool Reverse>
-static inline __m128 delete_scan(__m128* row, const DeleteTerm* base, const __m128* dd,
-                                 int count, __m128 initial, __m128 exit_score) {
-    auto next = [&](int q, __m128 carry) {
-        if constexpr (Reverse)
-            return _mm_add_ps(base[q].value, _mm_add_ps(_mm_mul_ps(carry, dd[q]), exit_score));
-        else
-            return _mm_add_ps(carry, base[q].value);
-    };
-    auto outgoing = [&](int q, __m128 value) {
-        if constexpr (Reverse) return value;
-        else return _mm_mul_ps(value, dd[q]);
-    };
-    auto column = [count](int i) { return Reverse ? count - 1 - i : i; };
-    const int span = count >= 128 ? count / 4 : 0;
-    __m128 carry = initial;
-    if (span) {
-        __m128 incoming[4] = {initial, _mm_setzero_ps(), _mm_setzero_ps(), _mm_setzero_ps()};
-        for (int i = 0; i < span; ++i) {
-            #pragma GCC unroll 4
-            for (int part = 0; part < 4; ++part) {
-                const int q = column(part * span + i);
-                const __m128 value = next(q, incoming[part]);
-                DMO(row, q) = value;
-                incoming[part] = outgoing(q, value);
-            }
-        }
-        for (int part = 1; part < 4; ++part) {
-            const int previous = column(part * span - 1);
-            carry = outgoing(previous, DMO(row, previous));
-            for (int i = 0; i < span; ++i) {
-                const int q = column(part * span + i);
-                const __m128 value = next(q, carry);
-                const __m128i equal = _mm_cmpeq_epi32(_mm_castps_si128(value), _mm_castps_si128(DMO(row, q)));
-                if (_mm_movemask_epi8(equal) == 0xffff) break;
-                DMO(row, q) = value;
-                carry = outgoing(q, value);
-            }
-        }
-        const int last = column(4 * span - 1);
-        carry = outgoing(last, DMO(row, last));
-    }
-    for (int i = 4 * span; i < count; ++i) {
-        const int q = column(i);
-        const __m128 value = next(q, carry);
-        DMO(row, q) = value;
-        carry = outgoing(q, value);
-    }
-    if constexpr (Reverse)
-        return _mm_mul_ps(count > 1 ? DMO(row, 1) : initial, dd[0]);
-    else
-        return carry;
+// A skipped DP block must contain the bit pattern for positive zero even
+// when the caller has enabled denormals-are-zero.
+static inline bool all_positive_zero(__m128 value) {
+    return _mm_movemask_epi8(_mm_cmpeq_epi8(_mm_castps_si128(value), _mm_setzero_si128())) == 0xffff;
 }
 
-template<bool Full> static int forward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om,                    P7_OMX *fwd, float *opt_sc);
-template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd, P7_OMX *bck, float *opt_sc);
+template<bool Full, bool Pack> static int forward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om,                    P7_OMX *fwd, float *opt_sc);
+template<bool Full, bool Products = false> static int backward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd, P7_OMX *bck, float *opt_sc);
 
 
 /*****************************************************************
@@ -152,7 +102,7 @@ p7_Forward(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *
   if (! p7_oprofile_IsLocal(om)) ESL_EXCEPTION(eslEINVAL, "Forward implementation makes assumptions that only work for local alignment");
 #endif
 
-  return forward_engine<true>(dsq, L, om, ox, opt_sc);
+  return forward_engine<true, false>(dsq, L, om, ox, opt_sc);
 }
 
 /* Function:  p7_ForwardParser()
@@ -194,7 +144,7 @@ p7_ForwardParser(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, f
   if (! p7_oprofile_IsLocal(om)) ESL_EXCEPTION(eslEINVAL, "Forward implementation makes assumptions that only work for local alignment");
 #endif
 
-  return forward_engine<false>(dsq, L, om, ox, opt_sc);
+  return forward_engine<false, false>(dsq, L, om, ox, opt_sc);
 }
 
 
@@ -308,7 +258,7 @@ p7_BackwardParser(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX
  * 2. Forward/Backward engine implementations (called thru API)
  *****************************************************************/
 
-template<bool Full> static int forward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *opt_sc)
+template<bool Full, bool Pack> static int forward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, P7_OMX *ox, float *opt_sc)
 {
   __m128 mpv, dpv, ipv;   /* previous row values                                       */
   __m128 sv;		   /* temp storage of 1 curr row value in progress              */
@@ -326,8 +276,12 @@ template<bool Full> static int forward_engine(const ESL_DSQ *dsq, int L, const P
   __m128 *rp;			   /* will point at om->rfv[x] for residue x[i]                 */
   __m128 *tp;			   /* will point into (and step thru) om->tfv                   */
 
-  auto delete_base = std::unique_ptr<DeleteTerm[]>(new DeleteTerm[Q]);
+  constexpr int block_size = DomainRows::step;
+  const int blocks = (Q + block_size - 1) / block_size;
+  std::unique_ptr<unsigned char[]> dead;
+  if (Q >= block_size) dead.reset(new (std::nothrow) unsigned char[blocks]());
 
+  DomainRows packed(dpc + 3*Q, Q, Pack ? L : 0);
   /* Initialization. */
   ox->M  = om->M;
   ox->L  = L;
@@ -357,55 +311,70 @@ template<bool Full> static int forward_engine(const ESL_DSQ *dsq, int L, const P
       dcv   = _mm_setzero_ps();
       xEv   = _mm_setzero_ps();
       xBv   = _mm_set1_ps(xB);
+      __m128 carry = zerov;
 
       /* Right shifts by 4 bytes. 4,8,12,x becomes x,4,8,12.  Shift zeros on. */
       mpv   = esl_sse_rightshiftz_float(MMO(dpp,Q-1));
       dpv   = esl_sse_rightshiftz_float(DMO(dpp,Q-1));
       ipv   = esl_sse_rightshiftz_float(IMO(dpp,Q-1));
 
-      for (q = 0; q < Q; q++)
-	{
-	  /* Calculate new MMO(i,q); don't store it yet, hold it in sv. */
-	  sv   =                _mm_mul_ps(xBv, *tp);  tp++;
-	  sv   = _mm_add_ps(sv, _mm_mul_ps(mpv, *tp)); tp++;
-	  sv   = _mm_add_ps(sv, _mm_mul_ps(ipv, *tp)); tp++;
-	  sv   = _mm_add_ps(sv, _mm_mul_ps(dpv, *tp)); tp++;
-	  sv   = _mm_mul_ps(sv, *rp);                  rp++;
-	  xEv  = _mm_add_ps(xEv, sv);
+      auto advance = [&](int begin, int end, auto track) {
+          __m128 occupied = zerov;
+          for (int q = begin; q < end; ++q) {
+              const __m128* t = om->tfv + 7*q;
+              // Tracking is enabled only in rows with no entry mass.
+              if constexpr (decltype(track)::value) sv = _mm_mul_ps(mpv, t[p7O_MM]);
+              else sv = _mm_add_ps(_mm_mul_ps(xBv, t[p7O_BM]), _mm_mul_ps(mpv, t[p7O_MM]));
+              sv = _mm_add_ps(sv, _mm_mul_ps(ipv, t[p7O_IM]));
+              sv = _mm_add_ps(sv, _mm_mul_ps(dpv, t[p7O_DM]));
+              sv = _mm_mul_ps(sv, rp[q]);
+              xEv = _mm_add_ps(xEv, sv);
 
-	  /* Load {MDI}(i-1,q) into mpv, dpv, ipv;
-	   * {MDI}MX(q) is then the current, not the prev row
-	   */
-	  mpv = MMO(dpp,q);
-	  dpv = DMO(dpp,q);
-	  ipv = IMO(dpp,q);
+              // Preserve the preceding row before its rolling slot is reused.
+              mpv = MMO(dpp,q);
+              dpv = DMO(dpp,q);
+              ipv = IMO(dpp,q);
+              MMO(dpc,q) = sv;
+              const __m128 del = _mm_add_ps(carry, dcv);
+              DMO(dpc,q) = del;
+              carry = _mm_mul_ps(del, om->tfv[7*Q+q]);
+              dcv = _mm_mul_ps(sv, t[p7O_MD]);
+              IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(mpv, t[p7O_MI]), _mm_mul_ps(ipv, t[p7O_II]));
+              if constexpr (decltype(track)::value)
+                  occupied = _mm_or_ps(occupied, _mm_or_ps(sv, IMO(dpc,q)));
+          }
+          return occupied;
+      };
+      // With no B entry mass, a zero block cannot revive unless a transition
+      // comes in at its left boundary. Full matrices still need explicit zeros.
+      const bool sparse = dead && all_positive_zero(xBv);
+      if (sparse) {
+          for (int b = 0; b < blocks; ++b) {
+              const int begin = b*block_size, end = std::min(Q, begin+block_size);
+              const auto incoming = _mm_or_ps(_mm_or_ps(mpv, dpv), _mm_or_ps(ipv, _mm_or_ps(dcv, carry)));
+              if (dead[b] && all_positive_zero(incoming)) {
+                  if constexpr (Full) std::memset(dpc + 3*begin, 0, (end-begin)*3*sizeof(__m128));
+              } else {
+                  dead[b] = all_positive_zero(advance(begin, end, std::true_type{}));
+              }
+          }
+      } else {
+          advance(0, Q, std::false_type{});
+          if (dead) std::fill_n(dead.get(), blocks, 0);
+      }
 
-	  /* Do the delayed stores of {MD}(i,q) now that memory is usable */
-	  MMO(dpc,q) = sv;
-	  delete_base[q].value = dcv;
-
-	  /* Calculate the next D(i,q+1) partially: M->D only;
-           * delay storage, holding it in dcv
-	   */
-	  dcv   = _mm_mul_ps(sv, *tp); tp++;
-
-	  /* Calculate and store I(i,q); assumes odds ratio for emission is 1.0 */
-	  sv         =                _mm_mul_ps(mpv, *tp);  tp++;
-	  IMO(dpc,q) = _mm_add_ps(sv, _mm_mul_ps(ipv, *tp)); tp++;
-	}
-
-      /* Now the DD paths. We would rather not serialize them but
-       * in an accurate Forward calculation, we have few options.
-       */
-      /* dcv has carried through from end of q loop above; store it
-       * in first pass, we add M->D and D->D path into DMX
-       */
-      /* We're almost certainly're obligated to do at least one complete
-       * DD path to be sure:
-       */
-      dcv        = esl_sse_rightshiftz_float(dcv);
-      delete_base[0].value = zerov;
-      dcv = delete_scan<false>(dpc, delete_base.get(), om->tfv + 7*Q, Q, dcv, zerov);
+      // The first pass used zero at the stripe boundary. Apply the true
+      // M->D seed from its last column. Once the stored D value agrees,
+      // the rest of this deterministic recurrence is already correct.
+      dcv = esl_sse_rightshiftz_float(dcv);
+      for (q = 0; q < Q; ++q) {
+          const __m128 base = q ? _mm_mul_ps(MMO(dpc,q-1), om->tfv[7*(q-1)+p7O_MD]) : zerov;
+          const __m128 value = _mm_add_ps(dcv, base);
+          if (_mm_movemask_epi8(_mm_cmpeq_epi32(_mm_castps_si128(value), _mm_castps_si128(DMO(dpc,q)))) == 0xffff) break;
+          DMO(dpc,q) = value;
+          dcv = _mm_mul_ps(value, om->tfv[7*Q+q]);
+      }
+      dcv = _mm_mul_ps(DMO(dpc,Q-1), om->tfv[8*Q-1]);
 
       /* now. on small models, it seems best (empirically) to just go
        * ahead and serialize. on large models, we can do a bit better,
@@ -452,7 +421,19 @@ template<bool Full> static int forward_engine(const ESL_DSQ *dsq, int L, const P
 	}
 
       /* Add D's to xEv */
-      for (q = 0; q < Q; q++) xEv = _mm_add_ps(DMO(dpc,q), xEv);
+      if (sparse) {
+          for (int b = 0; b < blocks; ++b) {
+              __m128 occupied = zerov;
+              const int end = std::min(Q, (b+1)*block_size);
+              for (int q = b*block_size; q < end; ++q) {
+                  xEv = _mm_add_ps(DMO(dpc,q), xEv);
+                  occupied = _mm_or_ps(occupied, DMO(dpc,q));
+              }
+              dead[b] = dead[b] && all_positive_zero(occupied);
+          }
+      } else {
+          for (q = 0; q < Q; q++) xEv = _mm_add_ps(DMO(dpc,q), xEv);
+      }
 
       /* Finally the "special" states, which start from Mk->E (->C, ->J->B) */
       /* The following incantation is a horizontal sum of xEv's elements  */
@@ -489,6 +470,7 @@ template<bool Full> static int forward_engine(const ESL_DSQ *dsq, int L, const P
 	}
       else ox->xmx[i*p7X_NXCELLS+p7X_SCALE] = 1.0;
 
+      if constexpr (Pack) packed.save(i, dpc, sparse ? dead.get() : nullptr);
       /* Storage of the specials.  We could've stored these already
        * but using xE, etc. variables makes it easy to convert this
        * code to O(M) memory versions just by deleting storage steps.
@@ -519,7 +501,23 @@ template<bool Full> static int forward_engine(const ESL_DSQ *dsq, int L, const P
 
 
 
-template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd, P7_OMX *bck, float *opt_sc)
+// Domain traceback only needs the products for the two emitting states.
+// Keep Backward in one row and replace each finished Forward row with those
+// products. Their scale is known only after reaching row zero.
+// Only the isolated-domain consumer needs M/I posterior products.
+// Roll all three states and retain the live M/I blocks as each row closes.
+extern "C" int rt_domain_forward(const ESL_DSQ* dsq, int L, const P7_OPROFILE* om,
+                                  P7_OMX* fwd, float* score) {
+    return forward_engine<false, true>(dsq, L, om, fwd, score);
+}
+
+extern "C" int rt_domain_backward(const ESL_DSQ* dsq, int L, const P7_OPROFILE* om,
+                                  P7_OMX* fwd, P7_OMX* bck, float* score)
+{
+  return backward_engine<false, true>(dsq, L, om, fwd, bck, score);
+}
+
+template<bool Full, bool Products> static int backward_engine(const ESL_DSQ *dsq, int L, const P7_OPROFILE *om, const P7_OMX *fwd, P7_OMX *bck, float *opt_sc)
 {
   __m128 mpv, ipv, dpv;      /* previous row values                                       */
   __m128 mcv, dcv;           /* current row values                                        */
@@ -537,7 +535,19 @@ template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const 
   __m128  *rp;			      /* will point into om->rfv[x] for residue x[i+1]             */
   __m128  *tp;		              /* will point into (and step thru) om->tfv transition scores */
 
-  auto delete_base = std::unique_ptr<DeleteTerm[]>(new DeleteTerm[Q]);
+
+
+  // A unihit Backward row eventually loses its E injection exactly. Keep a
+  // bitmap of zero blocks of the rolling row. A block can then be bypassed
+  // only if both the diagonal and the deletion carry entering it are zero.
+  constexpr int block_size = DomainRows::step;
+  const int blocks = (Q+block_size-1)/block_size;
+  std::unique_ptr<unsigned char[]> state;
+  if constexpr (Products) {
+      if (Q >= block_size) state.reset(new (std::nothrow) unsigned char[2 * size_t(blocks)]());
+  }
+  unsigned char* dead = state.get();
+  unsigned char* skipped = dead ? dead + blocks : nullptr;
 
   /* initialize the L row. */
   bck->M = om->M;
@@ -612,16 +622,25 @@ template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const 
   bck->xmx[L*p7X_NXCELLS+p7X_B] = xB;
   bck->xmx[L*p7X_NXCELLS+p7X_C] = xC;
 
+  DomainRows packed(fwd->dpf[0] + 3*Q, Q, Products ? L : 0);
+  DomainRows products(bck->dpf[0]+(Products ? 8*Q : 0), Q, Products ? L : 0);
+  if constexpr (Products) products.multiply(L,packed,dpc,nullptr);
+
 #if eslDEBUGLEVEL > 0
   if (bck->debugging) p7_omx_DumpFBRow(bck, TRUE, L, 9, 4, xE, xN, xJ, xB, xC);	/* logify=TRUE, <rowi>=L, width=9, precision=4*/
 #endif
 
+  // Bootstrap the B sum from the terminal row. Subsequent rows accumulate
+  // it as each scaled match value is produced, in the same reduction order.
+  __m128 next_entry = zerov;
+  if (L > 1) {
+      for (q = Q-1; q >= 0; --q)
+          next_entry = _mm_add_ps(next_entry, _mm_mul_ps(_mm_mul_ps(MMO(dpc,q), om->rfv[dsq[L]][q]), om->tfv[7*q]));
+  }
   /* main recursion */
   for (i = L-1; i >= 1; i--)	/* backwards stride */
     {
-      /* phase 1. B(i) collected. Old row destroyed, new row contains
-       *    complete I(i,k), partial {MD}(i,k) w/ no {MD}->{DE} paths yet.
-       */
+      /* B(i) was collected as the preceding row was stored. */
       dpc = bck->dpf[Full ? i : 0];
       dpp = bck->dpf[Full ? i+1 : 0];
       rp  = om->rfv[dsq[i+1]] + Q-1; /* <*rp> is now the [4 8 12 x] match emission quad */
@@ -636,25 +655,7 @@ template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const 
       mpv = _mm_move_ss(mpv, zerov);
       mpv = _mm_shuffle_ps(mpv, mpv, _MM_SHUFFLE(0,3,2,1));
 
-      xBv = zerov;
-      for (q = Q-1; q >= 0; q--)     /* backwards stride */
-	{
-	  ipv = IMO(dpp,q); /* assumes emission odds ratio of 1.0; i+1's IMO(q) now free */
-	  IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, timv));   tp--;
-	  delete_base[q].value = _mm_mul_ps(mpv, tdmv);
-	  mcv        = _mm_add_ps(_mm_mul_ps(ipv, *tp), _mm_mul_ps(mpv, tmmv));   tp-= 2;
-
-	  mpv        = _mm_mul_ps(MMO(dpp,q), *rp);  rp--;  /* obtain mpv for next q. i+1's MMO(q) is freed  */
-	  MMO(dpc,q) = mcv;
-
-	  tdmv = *tp;   tp--;
-	  timv = *tp;   tp--;
-	  tmmv = *tp;   tp--;
-
-	  xBv = _mm_add_ps(xBv, _mm_mul_ps(mpv, *tp)); tp--;
-	}
-
-      /* phase 2: now that we have accumulated the B->Mk transitions in xBv, we can do the specials */
+      xBv = next_entry;
       /* this incantation is a horiz sum of xBv elements: (_mm_hadd_ps() would require SSE3) */
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(0, 3, 2, 1)));
       xBv = _mm_add_ps(xBv, _mm_shuffle_ps(xBv, xBv, _MM_SHUFFLE(1, 0, 3, 2)));
@@ -664,15 +665,47 @@ template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const 
       xJ = (xB * om->xf[p7O_J][p7O_MOVE]) + (xJ * om->xf[p7O_J][p7O_LOOP]); /* must come after xB */
       xN = (xB * om->xf[p7O_N][p7O_MOVE]) + (xN * om->xf[p7O_N][p7O_LOOP]); /* must come after xB */
       xE = (xC * om->xf[p7O_E][p7O_MOVE]) + (xJ * om->xf[p7O_E][p7O_LOOP]); /* must come after xJ, xC */
-      xEv = _mm_set1_ps(xE);	/* splat */
+      xEv = _mm_set1_ps(xE);
 
+      // D at the stripe boundary depends on the match just beyond column zero.
+      const __m128 base0 = Q > 1
+          ? _mm_mul_ps(_mm_mul_ps(MMO(dpp,1), om->rfv[dsq[i+1]][1]), om->tfv[7+p7O_DM])
+          : _mm_mul_ps(mpv, tdmv);
+      dpv = _mm_move_ss(_mm_add_ps(base0, xEv), zerov);
+      const __m128 initial = _mm_shuffle_ps(dpv, dpv, _MM_SHUFFLE(0,3,2,1));
+      __m128 carry = initial;
+      auto backward_block = [&](int begin, int end, auto sparse_row) {
+          for (int q = end-1; q >= begin; --q) {
+              const __m128* t = om->tfv + 7*q;
+              ipv = IMO(dpp,q);
+              IMO(dpc,q) = _mm_add_ps(_mm_mul_ps(ipv, t[p7O_II]), _mm_mul_ps(mpv, timv));
+              const __m128 base = _mm_mul_ps(mpv, tdmv);
+              const auto dd = _mm_mul_ps(carry, om->tfv[7*Q+q]);
+              carry = _mm_add_ps(base, decltype(sparse_row)::value ? dd : _mm_add_ps(dd, xEv));
+              DMO(dpc,q) = carry;
+              mcv = _mm_add_ps(_mm_mul_ps(ipv, t[p7O_MI]), _mm_mul_ps(mpv, tmmv));
+              mpv = _mm_mul_ps(MMO(dpp,q), om->rfv[dsq[i+1]][q]);
+              MMO(dpc,q) = mcv;
+              tdmv = t[p7O_DM];
+              timv = t[p7O_IM];
+              tmmv = t[p7O_MM];
+          }
+      };
+      const bool sparse = Products && dead && all_positive_zero(xEv);
+      if (sparse) {
+          for (int b = blocks-1; b >= 0; --b) {
+              const int begin = b*block_size, end = std::min(Q,begin+block_size);
+              const __m128 incoming = _mm_or_ps(mpv, carry);
+              skipped[b] = dead[b] && all_positive_zero(incoming);
+              if (!skipped[b]) { backward_block(begin, end, std::true_type{}); continue; }
+              tmmv = om->tfv[7*begin+p7O_MM];
+              timv = om->tfv[7*begin+p7O_IM];
+              tdmv = om->tfv[7*begin+p7O_DM];
+          }
+      } else backward_block(0, Q, std::false_type{});
 
-      /* Full-length deletion paths, seeded across the stripe boundary. */
-      dpv = _mm_add_ps(delete_base[0].value, xEv);
-      dpv = _mm_move_ss(dpv, zerov);
-      dpv = _mm_shuffle_ps(dpv, dpv, _MM_SHUFFLE(0,3,2,1));
-      dcv = delete_scan<true>(dpc, delete_base.get(), om->tfv + 7*Q, Q, dpv, xEv);
-
+      dcv = _mm_mul_ps(Q > 1 ? DMO(dpc,1) : initial, om->tfv[7*Q]);
+      int first_extended = Q;
       /* phase 4: finish extending the DD paths */
       /* fully serialized for now */
       for (j = 1; j < 4; j++)	/* three passes: we've already done 1 segment, we need 4 total */
@@ -687,16 +720,7 @@ template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const 
 	      DMO(dpc,q) = _mm_add_ps(DMO(dpc,q), dcv);
               if ((q & 7) == 0 && zero_carry(dcv)) break;
 	    }
-	}
-
-      /* phase 5: add M->D paths */
-      dcv = _mm_move_ss(DMO(dpc,0), zerov);
-      dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1));
-      tp  = om->tfv + 7*Q - 3;	/* <*tp> is now the [4 8 12 x] Mk->Dk+1 quad */
-      for (q = Q-1; q >= 0; q--)
-	{
-	  MMO(dpc,q) = _mm_add_ps(_mm_add_ps(MMO(dpc,q), xEv), _mm_mul_ps(dcv, *tp)); tp -= 7;
-	  dcv        = DMO(dpc,q);
+          if (sparse) first_extended = std::min(first_extended, std::max(0,q));
 	}
 
       /* Sparse rescaling  */
@@ -720,18 +744,47 @@ template<bool Full> static int backward_engine(const ESL_DSQ *dsq, int L, const 
 	  xB /= bck->xmx[i*p7X_NXCELLS+p7X_SCALE];
 	  xC /= bck->xmx[i*p7X_NXCELLS+p7X_SCALE];
 	  xBv = _mm_set1_ps(1.0 / bck->xmx[i*p7X_NXCELLS+p7X_SCALE]);
-	  for (q = 0; q < Q; q++) {
-	    MMO(dpc,q) = _mm_mul_ps(MMO(dpc,q), xBv);
-	    DMO(dpc,q) = _mm_mul_ps(DMO(dpc,q), xBv);
-	    IMO(dpc,q) = _mm_mul_ps(IMO(dpc,q), xBv);
-	  }
 	  bck->totscale += ::log(static_cast<double>(bck->xmx[i*p7X_NXCELLS+p7X_SCALE]));
 	}
 
-      /* Stores are separate only for pedagogical reasons: easy to
-       * turn this into a more memory efficient version just by
-       * deleting the stores.
-       */
+      // The completed M values also determine the following row's B statistic.
+      // Reuse them in registers, in the same descending column order.
+      const bool rescale = bck->xmx[i*p7X_NXCELLS+p7X_SCALE] > 1.0;
+      next_entry = zerov;
+      dcv = _mm_move_ss(DMO(dpc,0), zerov);
+      dcv = _mm_shuffle_ps(dcv, dcv, _MM_SHUFFLE(0,3,2,1));
+      auto finish = [&](int begin, int end, auto track) {
+          __m128 occupied = zerov;
+          for (int q = end-1; q >= begin; --q) {
+              const __m128 start = decltype(track)::value ? MMO(dpc,q) : _mm_add_ps(MMO(dpc,q), xEv);
+              __m128 value = _mm_add_ps(start, _mm_mul_ps(dcv, om->tfv[7*q+p7O_MD]));
+              dcv = DMO(dpc,q);
+              if (rescale) {
+                  value = _mm_mul_ps(value, xBv);
+                  DMO(dpc,q) = _mm_mul_ps(dcv, xBv);
+                  IMO(dpc,q) = _mm_mul_ps(IMO(dpc,q), xBv);
+              }
+              MMO(dpc,q) = value;
+              if constexpr (decltype(track)::value)
+                  occupied = _mm_or_ps(occupied,_mm_or_ps(value,_mm_or_ps(DMO(dpc,q),IMO(dpc,q))));
+              next_entry = _mm_add_ps(next_entry, _mm_mul_ps(_mm_mul_ps(value, om->rfv[dsq[i]][q]), om->tfv[7*q]));
+          }
+          return occupied;
+      };
+      if (sparse) {
+          for (int b = blocks-1; b >= 0; --b) {
+              const int begin = b*block_size, end = std::min(Q,begin+block_size);
+              if (skipped[b] && end <= first_extended && all_positive_zero(dcv)) continue;
+              const __m128 any = finish(begin,end,std::true_type{});
+              dead[b] = all_positive_zero(any);
+          }
+      } else {
+          finish(0,Q,std::false_type{});
+          if constexpr (Products) { if (dead) std::fill_n(dead, blocks, 0); }
+      }
+
+      if constexpr (Products) products.multiply(i,packed,dpc,sparse ? dead : nullptr);
+      /* Store the boundary states for this row. */
       bck->xmx[i*p7X_NXCELLS+p7X_E] = xE;
       bck->xmx[i*p7X_NXCELLS+p7X_N] = xN;
       bck->xmx[i*p7X_NXCELLS+p7X_J] = xJ;

@@ -1,13 +1,10 @@
 #pragma once
 
-// DNA-only positional prefilter. Seeds create SEARCH WINDOWS, not homology calls.
-// A window still requires a nucleotide profile search: the one of nhmmer, or
-// the banded profile alignment a scan makes of every locus it finds.
+// Positional seed windows for the linked nucleotide profile search.
 #include <sys/stat.h>
 #include <algorithm>
 #include <cctype>
 #include <cmath>
-#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -29,13 +26,8 @@
 #include <immintrin.h>
 #endif
 #include "fasta_reader.h"
-#include "profile_hmm.h"
 
 namespace rabbit_tree { namespace marker {
-using Clock = std::chrono::steady_clock;
-inline double elapsed(Clock::time_point start) {
-    return std::chrono::duration<double>(Clock::now()-start).count();
-}
 inline int base(unsigned char c) {
     switch (c) { case 'A': case 'a': return 0; case 'C': case 'c': return 1;
         case 'G': case 'g': return 2; case 'T': case 't': return 3; default: return -1; }
@@ -142,54 +134,18 @@ template<class T> struct Span {
 // A window names its marker by index; contig name and DNA point into the
 // text of its scan. Windows and anchor counts of an input live there too.
 struct Window { uint32_t gene; std::string_view contig,sequence; uint64_t start,end,length; };
-// A marker hit aligned to its profile during the scan. Coordinates are those
-// of the contig as given; the envelope is counted from one and, on the
-// reverse strand, from its larger end, as a profile search reports it. The
-// two alignment strings hold one character per profile node of the hit.
-struct Aligned {
-    uint32_t gene; bool reverse; std::string_view contig; uint64_t start,end,length,envelope_from,envelope_to;
-    int hmm_from,hmm_to; double evalue,score,bias; std::string_view aligned,confident;
-};
 struct Result {
-    Span<Window> windows; Span<uint64_t> gene_anchors; Span<Aligned> hits;
-    uint64_t bases=0,anchors=0,loci=0,cells=0,widened=0,searched=0; double seconds=0; std::string error;
+    Span<Window> windows; Span<uint64_t> gene_anchors;
+    uint64_t bases=0, anchors=0; std::string error;
 };
 // The results of a scan, one per input, and the text they point into.
 struct Found { std::vector<Result> results; std::vector<std::unique_ptr<char[]>> text; };
-// A stretch of a contig of known length; `reverse` asks for the other strand.
-struct Region { std::string contig; uint64_t start,end,length; bool reverse; };
-
-inline std::string project_columns(const std::string& aligned,const std::string& posterior,
-        const std::string& rf,const std::string& original,size_t width,size_t start,size_t end,bool high_confidence) {
-    if (aligned.size()!=posterior.size() || aligned.size()!=rf.size() || start>end || end>width)
-        throw std::invalid_argument("Invalid profile coordinate/path dimensions");
-    std::string answer(width,'-'); size_t residue=0,column=0;
-    for (size_t j=0;j<aligned.size();++j) {
-        bool match=rf[j]!='.'&&rf[j]!='-';
-        bool present=aligned[j]!='.'&&aligned[j]!='-';
-        if (match && column>=width) throw std::invalid_argument("Profile width mismatch");
-        if (present) {
-            auto c=char(std::toupper(static_cast<unsigned char>(aligned[j])));
-            if (residue>=original.size() || c!=std::toupper(static_cast<unsigned char>(original[residue])))
-                throw std::invalid_argument("Alignment does not reconstruct original DNA");
-            if (match && (!high_confidence || (column>=start && column<end &&
-                    (posterior[j]=='9'||posterior[j]=='*') && base(c)>=0))) answer[column]=c;
-            ++residue;
-        }
-        column+=match;
-    }
-    if (residue!=original.size() || column!=width) throw std::invalid_argument("Incomplete profile path");
-    return answer;
-}
-
 // The alignments nhmmer made of its own hits, read from a report written
 // with --notextw. One entry per hit: target name, first and last aligned
 // target base as printed (first > last on the reverse strand), first and
-// last profile column, and two strings with one character per profile column
-// from the first to the last: the aligned base in upper case ('-' where the
-// column is deleted), and the same with every base removed that is not A, C,
-// G or T with posterior code 9 or *. Insertions are not columns.
-struct SearchAlignment { std::string target; long from,to,hmm_from,hmm_to; std::string aligned,confident; };
+// last profile column, and one confident base per match column. Insertions
+// are omitted. Missing bases and posterior codes below 9 are masked.
+struct SearchAlignment { std::string target; long from,to,hmm_from,hmm_to; std::string confident; };
 inline std::vector<SearchAlignment> search_alignments(const std::string& path,const std::string& model) {
     std::vector<SearchAlignment> hits;
     std::string failure;
@@ -255,72 +211,22 @@ inline std::vector<SearchAlignment> search_alignments(const std::string& path,co
                 if (found) { found=line(row); if (found) { words(row,f); found=f.size()==2 && f[1]=="PP"; if (found) codes=f[0]; } }
             }
             if (!found || bases.size()!=consensus.size() || codes.size()!=consensus.size()) { failure="Malformed alignment of "+target+" in "+path; break; }
-            std::string aligned,confident; aligned.reserve(size_t(ht-hf+1)); confident.reserve(size_t(ht-hf+1));
+            std::string confident; confident.reserve(size_t(ht-hf+1));
             long residues=0;
             for (size_t j=0;j<consensus.size();++j) {
                 const char c=bases[j];
                 if (c!='-') ++residues;
                 if (consensus[j]=='.') continue;
                 const char upper=c=='-' ? '-' : char(std::toupper(static_cast<unsigned char>(c)));
-                aligned.push_back(upper);
                 confident.push_back(upper!='-' && (codes[j]=='9' || codes[j]=='*') && base(static_cast<unsigned char>(upper))>=0 ? upper : '-');
             }
-            if (long(aligned.size())!=ht-hf+1 || residues!=std::labs(ae-af)+1) { failure="Alignment of "+target+" does not span its coordinates in "+path; break; }
-            hits.push_back({target,af,ae,hf,ht,std::move(aligned),std::move(confident)});
+            if (long(confident.size())!=ht-hf+1 || residues!=std::labs(ae-af)+1) { failure="Alignment of "+target+" does not span its coordinates in "+path; break; }
+            hits.push_back({target,af,ae,hf,ht,std::move(confident)});
         }
         if (failure.empty() && !complete) failure="Incomplete search report "+path;
     }
     if (!failure.empty()) throw std::runtime_error(failure);
     return hits;
-}
-
-// The requested stretches of every input, in upper case and in the
-// orientation asked for. Every stretch must name a contig of the stated length.
-inline std::vector<std::vector<std::string>> extract_regions(const std::vector<std::string>& paths,
-        const std::vector<std::vector<Region>>& regions,int threads) {
-    if (paths.size()!=regions.size() || threads<1) throw std::invalid_argument("Invalid extraction batch");
-    std::vector<std::vector<std::string>> result(paths.size());
-    std::vector<std::string> errors(paths.size());
-    {
-        #pragma omp parallel num_threads(threads)
-        {
-        Reader reader;
-        #pragma omp for schedule(dynamic,1)
-        for (size_t i=0;i<paths.size();++i) {
-            if (regions[i].empty()) continue;
-            if (!reader.open(paths[i])) { errors[i]="Cannot open input"; continue; }
-            result[i].resize(regions[i].size());
-            try {
-                int status;
-                while ((status=reader.next())>=0) {
-                    const std::string_view name=reader.name(),bases=reader.sequence();
-                    for (size_t j=0;j<regions[i].size();++j) {
-                        const auto& r=regions[i][j];
-                        if (r.contig!=name) continue;
-                        uint64_t a=r.start,b=r.end;
-                        if (a>=b || b>bases.size() || r.length!=bases.size() || !result[i][j].empty())
-                            throw std::runtime_error("Original coordinate/length/contig mismatch");
-                        std::string s(bases.substr(a,b-a));
-                        const std::string from="ACGTRYMKSWBDHVN",to="TGCAYRKMSWVHDBN";
-                        for (auto& c:s) {
-                            c=char(std::toupper(static_cast<unsigned char>(c)));
-                            auto at=from.find(c);
-                            if (at==std::string::npos) throw std::runtime_error("Non-DNA input base");
-                            if (r.reverse) c=to[at];
-                        }
-                        if (r.reverse) std::reverse(s.begin(),s.end());
-                        result[i][j]=std::move(s);
-                    }
-                }
-                if (status<-1) throw std::runtime_error("Malformed FASTA");
-                for (const auto& s:result[i]) if (s.empty()) throw std::runtime_error("Requested contig not found");
-            } catch (const std::exception& e) { errors[i]=e.what(); }
-            reader.close();
-        }
-        }
-    }
-    for (size_t i=0;i<paths.size();++i) if (!errors[i].empty()) throw std::runtime_error(paths[i]+": "+errors[i]);
-    return result;
 }
 
 // Distributes the contigs of each FASTA over at most outputs.size() files of
@@ -456,7 +362,7 @@ public:
     }
     // Drops the windows and their DNA.
     void release() {
-        for (auto& r:results_) { r.windows={}; r.hits={}; r.gene_anchors={}; }
+        for (auto& r:results_) { r.windows={}; r.gene_anchors={}; }
         text_.clear(); text_.shrink_to_fit();
         where_.clear(); where_.shrink_to_fit();
     }
@@ -472,7 +378,7 @@ struct IndexStats {
 };
 
 class Index {
-    int k_,band_,min_seeds_,padding_; size_t longest_=0; // longest reference
+    int k_,band_,min_seeds_,padding_;
     Seed seed_;
     double chance_=0;
     std::vector<std::string> genes_;
@@ -539,19 +445,6 @@ class Index {
         // input, when those are not all: the scan then never meets the others.
         std::vector<uint64_t> some_present; std::vector<uint32_t> some_rank,some_offsets; std::vector<Occurrence> some_occurrences;
         bool some=false;
-        // Of a scan that aligns what it finds.
-        struct Pooled { uint32_t key; int32_t k; int64_t diagonal,t; };
-        struct Local { uint32_t key; rabbit_tree::profile::Hit hit; bool dropped; };
-        // A locus proposed for alignment: its chained seeds are `count`
-        // points from `first` on, and `contig` the held contig it lies in.
-        struct Proposed { uint32_t key; int score; uint32_t contig,first,count; };
-        std::vector<Proposed> proposed,queued,chosen; std::vector<rabbit_tree::profile::Anchor> chains,queued_chains;
-        std::vector<std::string> held,held_names; size_t holding=0;
-        std::vector<std::vector<int>> leading; // best chain scores per marker so far, descending
-        std::vector<Pooled> pooled; std::vector<std::pair<size_t,size_t>> loci;
-        std::vector<rabbit_tree::profile::Anchor> points,chained; std::vector<int> chain_score,chain_back;
-        std::vector<rabbit_tree::profile::Hit> found; std::vector<Local> local; std::vector<Aligned> hits;
-        rabbit_tree::profile::Aligner aligner;
         Slab text;
         std::atomic<size_t>* room=nullptr; // largest anchor arrays of any thread so far
         static constexpr size_t initial=size_t(1)<<21;
@@ -613,7 +506,7 @@ class Index {
         scratch.some=true;
     }
     void contig(const std::string& name, std::string_view sequence, Result& out,
-                Scratch& scratch, bool align) const {
+                Scratch& scratch) const {
         const uint64_t* const present=scratch.some ? scratch.some_present.data() : present_.data();
         const uint32_t* const rank=scratch.some ? scratch.some_rank.data() : rank_.data();
         const uint32_t* const offsets=scratch.some ? scratch.some_offsets.data() : offsets_.data();
@@ -623,22 +516,10 @@ class Index {
         // An anchor is (diagonal, contig position) packed into one word, the
         // diagonal shifted by the reference length to be non-negative, and
         // the reference strand it belongs to.
-        // A scan that aligns what it finds goes through a long contig in
-        // overlapping pieces: the anchors of a piece stay in cache, and no
-        // locus is longer than the overlap. (The windows of the other scan
-        // are those of the whole contig, as they have always been.)
-        const size_t overlap=size_t(2)*longest_+size_t(band_)+size_t(seed_.span)+1024,stride=size_t(1)<<18;
-        const bool pieces=align && sequence.size()>stride+overlap;
         std::vector<Interval>& candidates=scratch.candidates;
-        candidates.clear(); scratch.pooled.clear();
-        const std::string_view whole=sequence;
-        for (size_t offset=0;offset<whole.size();offset+=stride) {
-        if (pieces) sequence=whole.substr(offset,stride+overlap);
-        else if (offset) break;
-        const uint32_t origin=uint32_t(pieces ? offset : 0);
+        candidates.clear();
         scratch.anchors=0;
-        kmers(sequence,seed_,[&](uint32_t code,uint32_t local,bool orientation,bool palindrome) {
-            const uint32_t pos=origin+local;
+        kmers(sequence,seed_,[&](uint32_t code,uint32_t pos,bool orientation,bool palindrome) {
             const uint64_t word=present[code>>6],bit=1ULL<<(code&63);
             if (!(word&bit)) return;
             const uint32_t slot=rank[code>>6]+uint32_t(__builtin_popcountll(word&(bit-1)));
@@ -661,7 +542,7 @@ class Index {
         });
         const size_t anchors=scratch.anchors;
         const uint64_t* const keys=scratch.keys.get(); const uint32_t* const owner=scratch.owner.get();
-        out.anchors+=anchors; if (!offset) out.bases+=whole.size();
+        out.anchors+=anchors; out.bases+=sequence.size();
         auto& gene_anchors=scratch.gene_anchors;
         // Counting sort by reference strand; each strand is then sorted on
         // its own, in cache.
@@ -674,7 +555,6 @@ class Index {
         uint64_t* const sorted=scratch.sorted.get();
         for (size_t t=0;t<anchors;++t) sorted[next[owner[t]]++]=keys[t];
         for (size_t strand=0;strand<strands;++strand) {
-          size_t pooled_until=0; // anchors of this strand already handed to the alignment
           const size_t found=first_of[strand+1]-first_of[strand];
           if (!found) continue;
           const uint32_t ref_index=uint32_t(strand/2);
@@ -732,23 +612,7 @@ class Index {
                     if (extra!=gene_padding_.end()) pad=std::max<int64_t>(pad,extra->second);
                     int64_t a=std::max<int64_t>(0,hits[first].diagonal-pad);
                     int64_t b=std::min<int64_t>(sequence.size(),hits[last-1].diagonal+ref.sequence.size()+pad);
-                    if (a<b && !align) candidates.push_back({gene_of_[ref_index],a,b});
-                    if (align) {
-                        // The seeds of an accepted chain, as points of the
-                        // profile: the node of the reference base a seed
-                        // starts at, and the base of the scanned strand
-                        // aligned to it.
-                        const bool reverse=strand&1;
-                        const int32_t* node=profiles_->node_of.data()+profiles_->node_first[ref_index];
-                        for (size_t t=std::max(first,pooled_until);t<last;++t) {
-                            const int64_t rpos=int64_t(hits[t].qpos)-hits[t].diagonal;
-                            const int64_t original=reverse ? shift-seed_.span-rpos : rpos;
-                            const int64_t at=reverse ? int64_t(whole.size())-hits[t].qpos-seed_.span : hits[t].qpos;
-                            const int32_t k=node[original];
-                            scratch.pooled.push_back({2*gene_of_[ref_index]+uint32_t(reverse),k,at-k,at});
-                        }
-                        pooled_until=last;
-                    }
+                    if (a<b) candidates.push_back({gene_of_[ref_index],a,b});
                 }
             }
             // Overlapping diagonal bands avoid a hard bin-boundary blind spot.
@@ -756,15 +620,6 @@ class Index {
             while (next<last && hits[next].diagonal==hits[first].diagonal) ++next;
             first=next;
           }
-        }
-        if (pieces && offset+stride+overlap>=whole.size()) break;
-        }
-        sequence=whole;
-        if (align) {
-            propose(scratch);
-            if (budget_>0) hold(name,sequence,scratch);
-            else align_proposed(name,sequence,scratch.proposed.data(),scratch.proposed.size(),scratch.chains.data(),out,scratch);
-            return;
         }
         // By marker name, as the windows have always been listed.
         std::sort(candidates.begin(),candidates.end(),[&](const Interval& a,const Interval& b) {
@@ -781,195 +636,7 @@ class Index {
                 uint64_t(interval.start),uint64_t(interval.end),uint64_t(sequence.size())});
         }
     }
-    // The loci of the contig just scanned. The seeds of a marker and strand
-    // that lie on nearby diagonals are one locus, whichever reference they
-    // come from; its seeds are chained to advance in target and profile.
-    void propose(Scratch& scratch) const {
-        using namespace rabbit_tree::profile;
-        auto& pooled=scratch.pooled;
-        scratch.proposed.clear(); scratch.chains.clear();
-        if (pooled.empty()) return;
-        std::sort(pooled.begin(),pooled.end(),[](const Scratch::Pooled& a,const Scratch::Pooled& b) {
-            return a.key!=b.key ? a.key<b.key : a.diagonal!=b.diagonal ? a.diagonal<b.diagonal : a.t<b.t; });
-        auto& loci=scratch.loci; loci.clear();
-        for (size_t a=0;a<pooled.size();) {
-            size_t b=a+1; const int64_t gap=std::max(128,profiles_->models[pooled[a].key>>1].M/4);
-            while (b<pooled.size() && pooled[b].key==pooled[a].key && pooled[b].diagonal-pooled[b-1].diagonal<=gap) ++b;
-            loci.emplace_back(a,b); a=b;
-        }
-        // The locus with most seeds first: what it aligns need not be aligned again.
-        std::stable_sort(loci.begin(),loci.end(),[&](const auto& a,const auto& b) {
-            return pooled[a.first].key!=pooled[b.first].key ? pooled[a.first].key<pooled[b.first].key : a.second-a.first>b.second-b.first; });
-        for (const auto& locus:loci) {
-            auto& points=scratch.points; points.clear();
-            for (size_t t=locus.first;t<locus.second;++t) points.push_back({pooled[t].t,int(pooled[t].k)});
-            const int score=chain(points,seed_.span,scratch.chained,scratch.chain_score,scratch.chain_back);
-            if (scratch.chained.empty()) continue;
-            scratch.proposed.push_back({pooled[locus.first].key,score,0,uint32_t(scratch.chains.size()),uint32_t(scratch.chained.size())});
-            scratch.chains.insert(scratch.chains.end(),scratch.chained.begin(),scratch.chained.end());
-        }
-    }
-    // With a budget, the loci of a marker compete across the contigs of an
-    // input: those that can still be among its best chains are kept, with
-    // their contig, until the input has been read.
-    void hold(const std::string& name,std::string_view sequence,Scratch& scratch) const {
-        bool kept=false;
-        for (const auto& item:scratch.proposed) {
-            auto& leading=scratch.leading[item.key>>1];
-            if (leading.size()==size_t(budget_) && item.score<=leading.back()) continue;
-            leading.insert(std::upper_bound(leading.begin(),leading.end(),item.score,std::greater<int>()),item.score);
-            if (leading.size()>size_t(budget_)) leading.pop_back();
-            auto copy=item; copy.contig=uint32_t(scratch.holding); copy.first=uint32_t(scratch.queued_chains.size());
-            scratch.queued.push_back(copy);
-            scratch.queued_chains.insert(scratch.queued_chains.end(),scratch.chains.begin()+item.first,scratch.chains.begin()+item.first+item.count);
-            kept=true;
-        }
-        if (!kept) return;
-        if (scratch.holding==scratch.held.size()) { scratch.held.emplace_back(); scratch.held_names.emplace_back(); }
-        scratch.held[scratch.holding].assign(sequence.data(),sequence.size());
-        scratch.held_names[scratch.holding++].assign(name);
-    }
-    // Aligns the best loci of every marker once the input has been read.
-    void settle(Result& out,Scratch& scratch) const {
-        auto& queued=scratch.queued;
-        std::stable_sort(queued.begin(),queued.end(),[](const Scratch::Proposed& a,const Scratch::Proposed& b) {
-            return (a.key>>1)!=(b.key>>1) ? (a.key>>1)<(b.key>>1) : a.score>b.score; });
-        auto& chosen=scratch.chosen; chosen.clear();
-        for (size_t i=0,rank=0;i<queued.size();++i) {
-            rank=i && (queued[i].key>>1)==(queued[i-1].key>>1) ? rank+1 : 0;
-            if (rank<size_t(budget_)) chosen.push_back(queued[i]);
-        }
-        // By contig; within it by marker and strand, the best chain first.
-        std::stable_sort(chosen.begin(),chosen.end(),[](const Scratch::Proposed& a,const Scratch::Proposed& b) {
-            return a.contig!=b.contig ? a.contig<b.contig : a.key<b.key; });
-        for (size_t i=0;i<chosen.size();) {
-            size_t j=i; while (j<chosen.size() && chosen[j].contig==chosen[i].contig) ++j;
-            align_proposed(scratch.held_names[chosen[i].contig],scratch.held[chosen[i].contig],chosen.data()+i,j-i,scratch.queued_chains.data(),out,scratch);
-            i=j;
-        }
-        queued.clear(); scratch.queued_chains.clear(); scratch.holding=0;
-        for (auto& leading:scratch.leading) leading.clear();
-    }
-    // Aligns loci of one contig to their profiles.
-    void align_proposed(const std::string& name,std::string_view sequence,const Scratch::Proposed* items,size_t count,
-                        const rabbit_tree::profile::Anchor* chains,Result& out,Scratch& scratch) const {
-        using namespace rabbit_tree::profile;
-        if (!count) return;
-        auto& local=scratch.local; local.clear();
-        const size_t cells=scratch.aligner.cells; const int widened=scratch.aligner.repeats,searched=scratch.aligner.searched;
-        for (size_t c=0;c<count;++c) {
-            const uint32_t key=items[c].key;
-            scratch.chained.assign(chains+items[c].first,chains+items[c].first+items[c].count);
-            size_t covered=0;
-            for (const auto& a:scratch.chained)
-                for (const auto& other:local)
-                    if (other.key==key && a.t>=other.hit.env_from && a.t<other.hit.env_to) { ++covered; break; }
-            if (5*covered>=4*scratch.chained.size()) continue;
-            ++out.loci;
-            scratch.found.clear();
-            const Target target{sequence.data(),int64_t(sequence.size()),bool(key&1)};
-            scratch.aligner.locate(profiles_->models[key>>1],target,scratch.chained,options_,scratch.found);
-            for (auto& hit:scratch.found) local.push_back({key,std::move(hit),false});
-        }
-        out.cells+=scratch.aligner.cells-cells; out.widened+=uint64_t(scratch.aligner.repeats-widened);
-        out.searched+=uint64_t(scratch.aligner.searched-searched);
-        // Two alignments of the same stretch: the better one stays, by the
-        // rule of the profile search (same strand, shared profile columns,
-        // and an end in common or one nearly within the other).
-        std::sort(local.begin(),local.end(),[](const Scratch::Local& a,const Scratch::Local& b) {
-            return a.key!=b.key ? a.key<b.key : a.hit.from!=b.hit.from ? a.hit.from<b.hit.from : a.hit.to<b.hit.to; });
-        for (size_t i=1,j=0;i<local.size();++i) {
-            const profile::Hit &a=local[j].hit,&b=local[i].hit;
-            const int64_t shared=std::min(a.to,b.to)-std::max(a.from,b.from);
-            if (local[i].key==local[j].key && std::min(a.hmm_to,b.hmm_to)>=std::max(a.hmm_from,b.hmm_from) &&
-                    (std::llabs(a.from-b.from)<=3 || std::llabs(a.to-b.to)<=3 ||
-                     double(shared)>=.95*double(b.to-b.from) || double(shared)>=.95*double(a.to-a.from))) {
-                const size_t drop=b.lnp<a.lnp ? j : i;
-                local[drop].dropped=true;
-                if (drop==j) j=i;
-            } else j=i;
-        }
-        std::string_view kept_name;
-        const uint64_t length=sequence.size();
-        for (const auto& item:local) {
-            if (item.dropped) continue;
-            const profile::Hit& h=item.hit; const bool reverse=item.key&1;
-            if (kept_name.data()==nullptr) kept_name=scratch.text.keep(name);
-            Aligned a;
-            a.gene=item.key>>1; a.reverse=reverse; a.contig=kept_name; a.length=length;
-            a.start=uint64_t(reverse ? int64_t(length)-h.to : h.from); a.end=uint64_t(reverse ? int64_t(length)-h.from : h.to);
-            a.envelope_from=uint64_t(reverse ? int64_t(length)-h.env_from : h.env_from+1);
-            a.envelope_to=uint64_t(reverse ? int64_t(length)-h.env_to+1 : h.env_to);
-            a.hmm_from=h.hmm_from; a.hmm_to=h.hmm_to; a.evalue=h.evalue; a.score=h.score; a.bias=h.bias;
-            a.aligned=scratch.text.keep(std::string_view(h.aligned)); a.confident=scratch.text.keep(std::string_view(h.confident));
-            scratch.hits.push_back(a);
-        }
-    }
-    // Seed tiers differ in their postings but use the same reference-to-profile coordinates.
-    struct Profiles {
-        std::vector<rabbit_tree::profile::Model> models;
-        std::vector<uint32_t> node_first;
-        std::vector<int32_t> node_of;
-    };
-    std::shared_ptr<const Profiles> profiles_;
-    rabbit_tree::profile::Options options_;
-    int budget_=0;
 public:
-    // Profiles of the markers and the alignments they were built from:
-    // <library>/profiles/<marker>.hmm and <library>/alignments/<marker>.afa.
-    // Every reference must be a row of the alignment of its marker.
-    void attach(const std::string& library) {
-        std::vector<rabbit_tree::profile::Model> models;
-        std::vector<uint32_t> node_first(refs_.size(),0); std::vector<int32_t> node_of;
-        std::vector<uint8_t> placed(refs_.size(),0);
-        for (uint32_t g=0;g<genes_.size();++g) {
-            models.push_back(rabbit_tree::profile::Model::read(library+"/profiles/"+genes_[g]+".hmm"));
-            const auto& model=models.back();
-            const std::string path=library+"/alignments/"+genes_[g]+".afa";
-            Reader reader;
-            if (!reader.open(path)) throw std::runtime_error("Cannot open "+path);
-            int status;
-            while ((status=reader.next())>=0) {
-                const std::string_view row=reader.sequence();
-                std::string bases; bases.reserve(row.size());
-                for (char c:row) { const int b=base(static_cast<unsigned char>(c)); if (b>=0) bases.push_back("ACGT"[b]); else if (c!='-' && c!='.') bases.push_back('N'); }
-                for (uint32_t r=0;r<refs_.size();++r) {
-                    if (gene_of_[r]!=g || placed[r] || refs_[r].sequence!=bases) continue;
-                    placed[r]=1; node_first[r]=uint32_t(node_of.size());
-                    int k=1;
-                    for (size_t c=0;c<row.size();++c) {
-                        while (k<model.M && model.column[k+1]<=int(c)+1) ++k;
-                        if (row[c]!='-' && row[c]!='.') node_of.push_back(k);
-                    }
-                }
-            }
-            reader.close();
-            if (status<-1) throw std::runtime_error("Malformed alignment "+path);
-        }
-        for (uint32_t r=0;r<refs_.size();++r) if (!placed[r]) throw std::runtime_error("Reference of "+refs_[r].gene+" is not a row of its profile alignment");
-        profiles_ = std::make_shared<Profiles>(Profiles{std::move(models), std::move(node_first), std::move(node_of)});
-    }
-    void share_profiles(const Index& source) {
-        if (!source.profiles_ || refs_.size() != source.refs_.size())
-            throw std::invalid_argument("Profile reference sets differ");
-        for (size_t i = 0; i < refs_.size(); ++i)
-            if (refs_[i].gene != source.refs_[i].gene || refs_[i].sequence != source.refs_[i].sequence)
-                throw std::invalid_argument("Profile references or their order differ");
-        profiles_ = source.profiles_;
-    }
-    // Band of the alignment: half-width at a seed, bases per further unit
-    // of width away from a seed, and how close to the band edge an
-    // alignment may run before it is repeated in a wider band.
-    // Most loci of a marker aligned per input, the best seed chains first;
-    // 0 aligns every locus.
-    void set_budget(int budget) {
-        if (budget<0) throw std::invalid_argument("Non-negative locus budget required");
-        budget_=budget;
-    }
-    void set_band(int width,int spread,int edge,bool join,float within) {
-        if (width<1 || spread<1 || edge<0 || !(within>=0.f && within<1.f)) throw std::invalid_argument("Positive band width and spread required");
-        options_.width=width; options_.spread=spread; options_.edge=edge; options_.join=join; options_.within=within;
-    }
     // `pattern` marks which bases of a seed are read ("11011011" skips every
     // third); empty means k consecutive bases. It must read k bases.
     Index(const std::vector<std::pair<std::string,std::string>>& references,int k,int band,int seeds,int padding,
@@ -989,7 +656,7 @@ public:
             auto known=std::find(genes_.begin(),genes_.end(),pair.first);
             gene_of_.push_back(uint32_t(known-genes_.begin()));
             if (known==genes_.end()) genes_.push_back(pair.first);
-            lengths_.push_back(uint32_t(seq.size())); longest_=std::max(longest_,seq.size());
+            lengths_.push_back(uint32_t(seq.size()));
             refs_.push_back({pair.first,std::move(seq)});
         }
         // Rank only the codes present in the references. Count and fill each
@@ -1037,9 +704,8 @@ public:
         gene_padding_=padding;
     }
     Found search(const std::vector<std::string>& paths,int threads,
-                 const std::vector<std::vector<std::string>>& genes,bool align=false) const {
+                 const std::vector<std::vector<std::string>>& genes) const {
         if (threads<1) throw std::invalid_argument("Positive thread count required");
-        if (align && !profiles_) throw std::logic_error("No profiles attached");
         if (!genes.empty() && genes.size()!=paths.size()) throw std::invalid_argument("Per-input gene filter size mismatch");
         Found found; found.results.resize(paths.size());
         auto& results=found.results;
@@ -1074,7 +740,7 @@ public:
             #pragma omp for schedule(dynamic,1)
             for (size_t turn=0;turn<paths.size();++turn) {
                 const size_t i=order[turn];
-                auto begin=Clock::now(); auto& out=results[i];
+                auto& out=results[i];
                 if (!genes.empty() && genes[i].empty()) continue;
                 if (!worker) { out.error="Out of memory"; continue; }
                 Reader& reader=worker->reader; Scratch& scratch=worker->scratch;
@@ -1088,27 +754,22 @@ public:
                         restrict(scratch);
                     }
                     if (!reader.open(paths[i])) throw std::runtime_error("Cannot open "+paths[i]);
-                    scratch.windows.clear(); scratch.hits.clear(); scratch.gene_anchors.assign(genes_.size(),0);
-                    scratch.queued.clear(); scratch.queued_chains.clear(); scratch.holding=0;
-                    scratch.leading.resize(genes_.size());
-                    for (auto& leading:scratch.leading) leading.clear();
+                    scratch.windows.clear(); scratch.gene_anchors.assign(genes_.size(),0);
                     auto& names=scratch.names; auto& name=scratch.name; int status;
                     names.clear();
                     while ((status=reader.next())>=0) {
                         name.assign(reader.name());
                         if (!names.insert(name).second) throw std::runtime_error("Duplicate contig identifier: "+name);
-                        contig(name,reader.sequence(),out,scratch,align);
+                        contig(name,reader.sequence(),out,scratch);
                     }
                     if (status<-1 || names.empty()) throw std::runtime_error("Malformed or empty FASTA");
                     if (reader.failed()) throw std::runtime_error("Compressed input read error");
-                    if (align && budget_>0) settle(out,scratch);
                     out.windows={scratch.text.keep(scratch.windows),scratch.windows.size()};
-                    out.hits={scratch.text.keep(scratch.hits),scratch.hits.size()};
                     out.gene_anchors={scratch.text.keep(scratch.gene_anchors),scratch.gene_anchors.size()};
                 } catch (const std::exception& e) {
                     out.error=e.what();
                 }
-                reader.close(); out.seconds=elapsed(begin);
+                reader.close();
             }
             }
             for (auto& worker:workers) if (worker) worker->scratch.text.move_to(found.text);
@@ -1117,11 +778,6 @@ public:
         for (size_t i=0;i<results.size();++i) if (!results[i].error.empty()) throw std::runtime_error(paths[i]+": "+results[i].error);
         return found;
     }
-    // Scans and aligns: every candidate locus goes to the profile of its
-    // marker while its contig is still at hand, in the thread that found
-    // it. The hits of an input are in its result.
-    Found align(const std::vector<std::string>& paths,int threads,
-                const std::vector<std::vector<std::string>>& genes={}) const { return search(paths,threads,genes,true); }
     // The scan for search windows, their DNA kept with the scan.
     Scan collect(const std::vector<std::string>& paths,int threads,
                  const std::vector<std::vector<std::string>>& genes={}) const { return Scan(search(paths,threads,genes),genes_); }
@@ -1138,29 +794,4 @@ public:
     }
 };
 
-// A profile on its own, with every cell of the matrix computed: the
-// reference the banded alignment of a scan is compared with.
-class Profile {
-    rabbit_tree::profile::Model model_;
-public:
-    explicit Profile(const std::string& path) : model_(rabbit_tree::profile::Model::read(path)) {}
-    int width() const { return model_.M; }
-    int longest() const { return model_.maxl; }
-    // Regions of one strand of `sequence` in which the profile is occupied:
-    // (first base, end), counted along the strand.
-    std::vector<std::pair<int64_t,int64_t>> regions(const std::string& sequence,bool reverse) const {
-        using namespace rabbit_tree::profile;
-        Aligner aligner; Target target{sequence.data(),int64_t(sequence.size()),reverse};
-        Band band; band.full(0,int(sequence.size()),model_.M);
-        return aligner.occupied(model_,target,band);
-    }
-    // The hit within bases from..to of one strand, if there is one; `check`
-    // receives the score of the same stretch computed the other way.
-    bool rescore(const std::string& sequence,bool reverse,long from,long to,bool trim,rabbit_tree::profile::Hit& hit,double* check=nullptr) const {
-        using namespace rabbit_tree::profile;
-        Aligner aligner; Target target{sequence.data(),int64_t(sequence.size()),reverse};
-        Band band; band.full(0,int(sequence.size()),model_.M);
-        return aligner.rescore(model_,target,band,from,to,Options(),hit,check,nullptr,trim);
-    }
-};
 }}  // namespace rabbit_tree::marker

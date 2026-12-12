@@ -21,6 +21,7 @@
 #include <functional>
 #include <memory>
 #include <set>
+#include <type_traits>
 #include <unordered_map>
 #include <omp.h>
 #if defined(__AVX2__) && defined(__FMA__) && !defined(RABBIT_TREE_ML_PLAIN)
@@ -70,11 +71,6 @@ struct Alignment {
     std::vector<uint32_t> code_bits;         // code -> set of compatible states
     size_t columns = 0;
     int S = 0;
-    bool protein = false;
-    // Columns that are constant and omitted from `codes` (for example when only the
-    // varying columns of a group are listed); spread over the states by their
-    // empirical frequencies when patterns are built.
-    double constant_sites = 0;
 
     static uint8_t dna_code(char c) {
         switch (std::toupper(static_cast<unsigned char>(c))) {
@@ -98,7 +94,7 @@ struct Alignment {
     static Alignment read(const std::string& path, bool protein) {
         std::ifstream in(path);
         if (!in) throw std::runtime_error("Cannot open alignment: " + path);
-        Alignment a; a.protein = protein; a.S = protein ? 20 : 4;
+        Alignment a; a.S = protein ? 20 : 4;
         if (protein) {
             for (int i = 0; i < 20; ++i) a.code_bits.push_back(1u << i);
             a.code_bits.push_back((1u << 20) - 1);
@@ -128,16 +124,6 @@ struct Alignment {
         for (auto& s : a.codes) if (s.size() != a.columns) throw std::runtime_error("Unequal alignment lengths");
         return a;
     }
-    std::vector<double> frequencies() const {
-        std::vector<double> f(S, .5);
-        for (auto& s : codes) for (uint8_t c : s) {
-            const uint32_t bits = code_bits[c];
-            if (bits && !(bits & (bits - 1))) ++f[__builtin_ctz(bits)];
-        }
-        const double n = std::accumulate(f.begin(), f.end(), 0.);
-        for (auto& x : f) x /= n;
-        return f;
-    }
 };
 
 struct Patterns {
@@ -161,17 +147,6 @@ struct Patterns {
             } else ++p.weights[found.first->second];
         }
         p.columns = n;
-        if (a.constant_sites > 0) {
-            // The thinned subset keeps the ratio of constant to listed columns.
-            const double scale = double(n) / double(a.columns), total = a.constant_sites * scale;
-            const auto pi = a.frequencies();
-            for (int state = 0; state < a.S; ++state) {
-                const uint8_t code = a.protein ? uint8_t(state) : uint8_t(1u << state);
-                p.weights.push_back(total * pi[state]);
-                for (size_t j = 0; j < a.names.size(); ++j) p.states[j].push_back(code);
-            }
-            p.columns += size_t(std::llround(total));
-        }
         return p;
     }
     size_t size() const { return weights.size(); }
@@ -378,7 +353,7 @@ private:
     mutable std::vector<double> value_, slope_, curve_; // per-site terms of the last evaluation
 };
 
-struct Move { int edge = -1, alternative = 0; double gain = 0, baseline = 0, likelihood = 0; std::array<double, 5> lengths{}; };
+struct Move { int edge = -1, alternative = 0; double gain = 0, baseline = 0, likelihood = 0, baseline_length = 0; std::array<double, 5> lengths{}; };
 struct Neighborhood { int central, u, v; std::array<int, 4> edge, node; std::array<double, 5> lengths; };
 inline std::array<int, 4> pairing(int alternative) {
     if (alternative == 0) return {{0, 1, 2, 3}};
@@ -423,18 +398,41 @@ public:
     // Conditional vectors at a node, or the observed codes of a leaf.
     struct Ref { const float* v = nullptr; const int32_t* e = nullptr; const uint8_t* codes = nullptr; };
     // A message that has crossed its edge: vectors, or rows of a leaf's table.
-    struct Src { const float* v = nullptr; const int32_t* e = nullptr; const float* table = nullptr; const uint8_t* codes = nullptr; };
+    struct Src { const float* v = nullptr; const int32_t* e = nullptr; const float* table = nullptr; const uint8_t* codes = nullptr; const uint16_t* pattern = nullptr; size_t distinct = 0; };
     // The message at a node away from one edge: a leaf's codes, or the
     // normalized product of the messages arriving along the other two edges.
-    struct Pre { const uint8_t* codes = nullptr; Src a, b; };
+    struct Pre {
+        const uint8_t* codes = nullptr;
+        Src a, b;
+        const uint16_t* pattern = nullptr;
+        const std::vector<size_t>* first = nullptr;
+    };
+    struct JointIndex {
+        std::vector<uint16_t> sites, by_key;
+        std::vector<size_t> first;
+    };
+    struct Projection {
+        std::vector<double> values;
+        std::vector<int32_t> scales;
+        const uint16_t* pattern = nullptr;
+        JointIndex joint;
+    };
     struct Vec {
         std::vector<float> v; std::vector<int32_t> e;
-        void reserve(size_t sites) { if (v.size() != sites * W) { v.assign(sites * W, 0); e.assign(sites * K, 0); } }
+        void reserve(size_t sites) {
+            if (v.size() != sites * W) v.assign(sites * W, 0);
+            if (e.size() != sites * K) e.assign(sites * K, 0);
+        }
         Ref ref() const { return {v.data(), e.data(), nullptr}; }
         Src src() const { return {v.data(), e.data(), nullptr, nullptr}; }
     };
+    struct JointRows {
+        JointIndex index;
+        Vec middle;
+    };
     struct Local { // per-thread scratch for neighborhood fits
-        std::array<Vec, 4> T; Coefficients coef;
+        std::array<Vec, 4> T; Coefficients coef; JointRows transported;
+        std::array<Projection, 2> projected;
         std::vector<float> matrix, second, table; std::vector<double> dense;
     };
 
@@ -449,12 +447,20 @@ public:
         tip_.assign(leaves * K * NC_ * SP, 0); tip_edge_.assign(leaves, -1);
         slot_.assign(2 * edges, -1); valid_.assign(2 * edges, 0); mark_.assign(2 * edges, 0);
         for (size_t e = 0; e < edges; ++e) if (is_internal(int(e))) slots_ += 2;
-        values_.reset(new float[size_t(slots_) * P_ * W]); expo_.reset(new int32_t[size_t(slots_) * P_ * K]);
+        messages_.resize(slots_);
+        next_layout_ = leaves + 1;
         for (int id = slots_; id-- > 0;) free_.push_back(id);
     }
     void set_model(const Model& m) { model = m; memo_.clear(); model_dirty_ = true; fresh_ = false; }
     size_t patterns() const { return P_; }
-    double stored_gib() const { return double(slots_) * P_ * (W * sizeof(float) + K * sizeof(int32_t)) / 1073741824.; }
+    double stored_gib() const {
+        size_t bytes = 0;
+        for (const auto& m : messages_) {
+            bytes += m.rows * (W * sizeof(float) + K * sizeof(int32_t));
+            bytes += m.pattern.capacity() * sizeof(uint16_t) + m.first.capacity() * sizeof(size_t);
+        }
+        return double(bytes) / 1073741824.;
+    }
     void invalidate() { fresh_ = false; }
     void forget_fits() { memo_.clear(); }
     void lengths_changed() { fresh_ = false; }
@@ -519,6 +525,11 @@ public:
         if (g.leaf[from] >= 0) { result.codes = pat_.states[g.leaf[from]].data(); return result; }
         int k = 0;
         for (int f : g.adj[from]) if (f != edge) (k++ ? result.b : result.a) = arrive(f, g.other(f, from));
+        const int d = entry(edge, from);
+        if (slot_[d] >= 0 && valid_[d]) {
+            const Message& m = messages_[slot_[d]];
+            if (!m.pattern.empty()) { result.pattern = m.pattern.data(); result.first = &m.first; }
+        }
         return result;
     }
     // The same message as vectors (in `store`) or leaf codes.
@@ -558,6 +569,31 @@ public:
             cross(matrix, t, &out.v[size_t(s) * W]);
         }
     }
+    // Fitting a different length changes the values, but sites that shared
+    // one conditional vector still share it. Keep that indexing for the
+    // next branch of the same fit.
+    Src carry_indexed(const Pre& x, double length, Vec& out, Local& local) const {
+        if (x.codes) {
+            build_matrix(length, local.matrix, local);
+            build_table(local.matrix.data(), out.v);
+            return {nullptr, nullptr, out.v.data(), x.codes};
+        }
+        if (!x.pattern) {
+            carry(x, length, out, local);
+            return out.src();
+        }
+        const size_t n = x.first->size();
+        out.reserve(n);
+        build_matrix(length, local.matrix, local);
+        const float* matrix = local.matrix.data();
+        #pragma omp parallel for schedule(static) if(wide() && n >= 512)
+        for (long j = 0; j < long(n); ++j) {
+            alignas(32) float t[W];
+            load(x, (*x.first)[j], t, out.e.data() + j*K);
+            cross(matrix, t, out.v.data() + j*W);
+        }
+        return {out.v.data(), out.e.data(), nullptr, nullptr, x.pattern, n};
+    }
     void product(const Src& x, const Src& y, Vec& out) const {
         out.reserve(P_);
         #pragma omp parallel for schedule(static) if(wide())
@@ -579,54 +615,75 @@ public:
         }
     }
     // Coefficients of the edge between two such messages, formed site by site.
-    void coefficients(const Pre& x, const Pre& y, Coefficients& out) const {
+    void coefficients(const Pre& x, const Pre& y, Local& local) const {
+        auto& out = local.coef;
+        project(x, local.projected[0]); project(y, local.projected[1]);
         shape(out);
         #pragma omp parallel for schedule(static) if(wide())
         for (long s = 0; s < long(P_); ++s) {
-            alignas(32) float xv[W], yv[W];
             double xt[K * S], yt[K * S];
             int e[K], ye[K];
-            load(x, s, xv, e); load(y, s, yv, ye);
+            const Spectrum px = projection_at(x, local.projected[0], s, xt, e);
+            const Spectrum py = projection_at(y, local.projected[1], s, yt, ye);
             for (int c = 0; c < K; ++c) e[c] += ye[c];
-            const Spectrum px = spectral(x.codes, s, xv, xt), py = spectral(y.codes, s, yv, yt);
             combine(px, py, e, s, out);
         }
     }
     // Coefficients of the edge behind `x`, whose other end receives `mate`
     // and, across a branch with transition `matrix`, the product of `p` and `q`.
-    void coefficients(const Pre& x, const Src& p, const Src& q, const float* matrix, const Src& mate, Coefficients& out) const {
+    void coefficients(const Pre& x, const Src& p, const Src& q, const float* matrix, const Src& mate, Local& local) const {
+        auto& out = local.coef;
+        project(x, local.projected[0]);
         shape(out);
+        auto& carried = local.transported;
+        const bool indexed = joint_rows(p, q, carried.index);
+        if (indexed) transport_rows(p, q, matrix, carried);
         #pragma omp parallel for schedule(static) if(wide())
         for (long s = 0; s < long(P_); ++s) {
-            alignas(32) float xv[W], yv[W], t[W], u[W];
+            alignas(32) float yv[W], t[W], u[W];
             double xt[K * S], yt[K * S];
             int e[K], ye[K];
-            for (int c = 0; c < K; ++c) {
-                const size_t j = size_t(s) * K + c;
-                ye[c] = exponent(p, j) + exponent(q, j) + join(row(p, s, c), row(q, s, c), t + c * SP);
+            const float* crossed = u;
+            if (indexed) {
+                const size_t r = carried.index.sites[s];
+                crossed = carried.middle.v.data() + r*W;
+                std::memcpy(ye, carried.middle.e.data()+r*K, sizeof ye);
+            } else {
+                for (int c = 0; c < K; ++c) {
+                    const size_t j = size_t(s) * K + c;
+                    ye[c] = exponent(p, j) + exponent(q, j) + join(row(p, s, c), row(q, s, c), t+c*SP);
+                }
+                cross(matrix, t, u);
             }
-            cross(matrix, t, u);
-            for (int c = 0; c < K; ++c) ye[c] += exponent(mate, size_t(s) * K + c) + join(u + c * SP, row(mate, s, c), yv + c * SP);
-            load(x, s, xv, e);
+            for (int c = 0; c < K; ++c)
+                ye[c] += exponent(mate, size_t(s)*K+c) + join(crossed+c*SP, row(mate, s, c), yv+c*SP);
+            const Spectrum px = projection_at(x, local.projected[0], s, xt, e);
             for (int c = 0; c < K; ++c) e[c] += ye[c];
-            const Spectrum px = spectral(x.codes, s, xv, xt), py = spectral(nullptr, s, yv, yt);
+            const Spectrum py = spectral(nullptr, s, yv, yt);
             combine(px, py, e, s, out);
         }
     }
 
     // Spectral transform of a whole message, reusable across many partners.
     // A leaf already has this form in the observed-code table.
-    void spectral_all(const Pre& x, std::vector<double>& out, std::vector<int32_t>& exponents) const {
-        if (x.codes) return; // insertion reads the shared tip table directly
-        out.resize(P_ * K * S);
-        exponents.resize(P_ * K);
-        #pragma omp parallel for schedule(static) if(wide())
-        for (long s = 0; s < long(P_); ++s) {
-            alignas(32) float v[W]; double buffer[K * S]; int e[K];
-            load(x, s, v, e);
-            std::memcpy(&exponents[size_t(s) * K], e, sizeof e);
-            const Spectrum value = spectral(x.codes, s, v, buffer);
-            for (int c = 0; c < K; ++c) std::memcpy(&out[(size_t(s) * K + c) * S], value.at(c), S * sizeof(double));
+    void project(const Pre& x, Projection& out, bool dense = false) const {
+        out.pattern = nullptr;
+        if (x.codes) return;
+        const std::vector<size_t>* first = x.first;
+        if (first) out.pattern = x.pattern;
+        else if (joint_rows(x.a, x.b, out.joint)) {
+            first = &out.joint.first;
+            out.pattern = out.joint.sites.data();
+        }
+        if (!first && !dense) return;
+        const size_t n = first ? first->size() : P_;
+        out.values.resize(n*K*S); out.scales.resize(n*K);
+        #pragma omp parallel for schedule(static) if(wide() && n >= 512)
+        for (long i = 0; i < long(n); ++i) {
+            const size_t site = first ? (*first)[i] : size_t(i);
+            alignas(32) float v[W];
+            load(x, site, v, out.scales.data()+size_t(i)*K);
+            spectral(nullptr, site, v, out.values.data()+size_t(i)*K*S);
         }
     }
     void coefficients(const std::vector<double>& xs, const int32_t* xe, const Ref& y, Coefficients& out) const {
@@ -643,136 +700,198 @@ public:
     // During one SPR scan every target is split at the same midpoint for
     // every prune. Build its transition matrix and tip table once per round.
     struct RepeatedSide {
-        std::vector<uint16_t> pattern;
+        const uint16_t* pattern = nullptr; // frozen for the duration of a scan
         Vec midpoint;
     };
     struct Midpoints {
         std::vector<float> matrix, tip;
         std::vector<RepeatedSide> side;
     };
-    Midpoints midpoints() const {
+    Midpoints midpoints(const std::vector<char>& active = {}) const {
         Midpoints cache;
         cache.matrix.resize(pm_.size());
         cache.tip.resize(tip_.size());
         #pragma omp parallel for schedule(static) if(g.edges.size() >= 64)
         for (long i = 0; i < long(g.edges.size()); ++i) {
             const Edge& edge = g.edges[i];
+            if (!active.empty() && (!active[edge.u] || !active[edge.v])) continue;
             float* matrix = cache.matrix.data() + size_t(i) * K * S * SP;
             double dense[S * S];
             fill_matrix(std::max(kMinLength, edge.length / 2), matrix, dense);
             const int leaf = std::max(g.leaf[edge.u], g.leaf[edge.v]);
             if (leaf >= 0) fill_table(matrix, cache.tip.data() + size_t(leaf) * K * NC_ * SP);
         }
-        // Equal tip observations throughout a subtree give exactly the same
-        // conditional vector and exponent. Grow such tables from the leaves.
-        // A direction that does not compress is evaluated by the normal kernel.
+        // The same subtree patterns used by pruning also index the midpoint.
         cache.side.resize(2 * g.edges.size());
-        const size_t limit = std::min<size_t>(UINT16_MAX, P_ / 8);
-        if (!limit) return cache;
-        using Direction = std::pair<int,int>; // edge and source node
-        std::vector<Direction> frontier;
-        std::vector<char> ready(cache.side.size());
-        for (size_t v = 0; v < g.leaf.size(); ++v)
-            if (g.leaf[v] >= 0) frontier.emplace_back(g.adj[v][0], int(v));
-        while (!frontier.empty()) {
-            std::vector<Direction> jobs;
-            for (const auto& dir : frontier) {
-                const int edge = dir.first, source = dir.second, node = g.other(edge, source);
-                int sides[2], n = 0;
-                for (int f : g.adj[node]) if (f != edge) sides[n++] = f;
-                if (n != 2) continue;
-                for (int k = 0; k < 2; ++k) {
-                    const int other = sides[k];
-                    if (ready[entry(other, g.other(other, node))])
-                        jobs.emplace_back(sides[k ^ 1], node);
-                }
-                ready[entry(edge, source)] = 1;
+        #pragma omp parallel for schedule(dynamic, 4) if(g.edges.size() >= 64)
+        for (long d = 0; d < long(slot_.size()); ++d) {
+            if (slot_[d] < 0 || !valid_[d]) continue;
+            const Message& msg = messages_[slot_[d]];
+            if (msg.pattern.empty()) continue;
+            const int edge = d/2, from = d%2 ? g.edges[edge].v : g.edges[edge].u;
+            if (!active.empty() && (!active[from] || !active[g.other(edge, from)])) continue;
+            const Pre x = pre(edge, from);
+            auto& side = cache.side[d];
+            side.pattern = msg.pattern.data();
+            side.midpoint.reserve(msg.first.size());
+            const float* matrix = cache.matrix.data() + size_t(edge)*K*S*SP;
+            for (size_t r = 0; r < msg.first.size(); ++r) {
+                alignas(32) float at_node[W];
+                load(x, msg.first[r], at_node, side.midpoint.e.data() + r*K);
+                cross(matrix, at_node, side.midpoint.v.data() + r*W);
             }
-            #pragma omp parallel for schedule(dynamic, 4) if(jobs.size() >= 8)
-            for (long i = 0; i < long(jobs.size()); ++i) {
-                const int edge = jobs[i].first, node = jobs[i].second;
-                const Pre x = pre(edge, node);
-                const uint16_t* ids[2] = {}; int k = 0;
-                for (int f : g.adj[node]) if (f != edge) {
-                    ids[k++] = cache.side[entry(f, g.other(f, node))].pattern.data();
-                }
-                std::unordered_map<uint32_t,uint16_t> pairs;
-                std::vector<uint16_t> id(P_);
-                std::vector<size_t> first;
-                for (size_t site = 0; site < P_; ++site) {
-                    const uint32_t a = x.a.codes ? x.a.codes[site] : ids[0][site];
-                    const uint32_t b = x.b.codes ? x.b.codes[site] : ids[1][site];
-                    auto found = pairs.emplace((a << 16) | b, uint16_t(first.size()));
-                    if (found.second) {
-                        first.push_back(site);
-                        if (first.size() > limit) break;
-                    }
-                    id[site] = found.first->second;
-                }
-                if (first.size() > limit) continue;
-                auto& side = cache.side[entry(edge, node)];
-                side.pattern = std::move(id);
-                side.midpoint.reserve(first.size());
-                const float* mat = cache.matrix.data() + size_t(edge) * K * S * SP;
-                for (size_t j = 0; j < first.size(); ++j) {
-                    alignas(32) float at_node[W];
-                    load(x, first[j], at_node, side.midpoint.e.data() + j * K);
-                    cross(mat, at_node, side.midpoint.v.data() + j * W);
-                }
-            }
-            frontier.clear();
-            for (const auto& d : jobs)
-                if (!cache.side[entry(d.first, d.second)].pattern.empty()) frontier.push_back(d);
         }
         return cache;
     }
-    // One trial insertion of a pruned subtree (spectral form `xs`, exponents
-    // `xe`) into the middle of an edge. `incoming` reaches the near end of the
-    // edge, where `third` joins it; `far` is the message at the other end.
+    // When two incoming messages have small repeat tables, the product and
+    // its transport depend only on the two row IDs. Track a joint row ID per
+    // site. Each worker reuses its own table for successive candidates.
+    bool joint_rows(const Src& x, const Src& y, JointIndex& out) const {
+        const size_t a = x.codes ? size_t(NC_) : x.distinct;
+        const size_t b = y.codes ? size_t(NC_) : y.distinct;
+        const size_t limit = std::min<size_t>(P_ / 2, UINT16_MAX);
+        if (!a || !b || !limit || a > UINT16_MAX || b > UINT16_MAX) return false;
+        const bool direct = a <= (4 * limit) / b;
+        const size_t row_limit = direct ? limit : std::min(limit, P_ / 4);
+        if (!direct && std::max(a, b) > row_limit) return false;
+
+        size_t capacity = a * b;
+        if (!direct) {
+            capacity = 2;
+            while (capacity < 2 * row_limit) capacity *= 2;
+        }
+        out.by_key.assign(capacity, UINT16_MAX);
+        out.sites.resize(P_);
+        out.first.clear();
+        auto code = [](const Src& src, size_t site) -> uint32_t {
+            return src.codes ? src.codes[site] : src.pattern[site];
+        };
+        // For a large Cartesian product store only observed pairs. Resolve a
+        // collision against its first site's two actual codes, so the worker
+        // needs just one 16-bit slot per entry in either layout.
+        auto index = [&](auto hashed) {
+            for (size_t s = 0; s < P_; ++s) {
+                const uint32_t l = code(x, s), r = code(y, s);
+                size_t at = size_t(l) * b + r;
+                if constexpr (decltype(hashed)::value) {
+                    const uint32_t hash = ((l << 16) | r) * UINT32_C(2654435761);
+                    const size_t mask = capacity - 1;
+                    at = (hash ^ (hash >> 16)) & mask;
+                    while (out.by_key[at] != UINT16_MAX) {
+                        const size_t hit = out.first[out.by_key[at]];
+                        if (code(x, hit) == l && code(y, hit) == r) break;
+                        at = (at + 1) & mask;
+                    }
+                }
+                auto& id = out.by_key[at];
+                if (id == UINT16_MAX) {
+                    if (out.first.size() == row_limit) return false;
+                    id = uint16_t(out.first.size());
+                    out.first.push_back(s);
+                }
+                out.sites[s] = id;
+            }
+            return true;
+        };
+        return direct ? index(std::false_type{}) : index(std::true_type{});
+    }
+    // Transport each distinct product once. During SPR the same product
+    // also crosses the original edge to supply the next target on the path.
+    void transport_rows(const Src& a, const Src& b, const float* matrix, JointRows& rows,
+                        const float* onward_matrix = nullptr, Vec* onward = nullptr) const {
+        const size_t n = rows.index.first.size();
+        rows.middle.reserve(n);
+        if (onward) onward->reserve(n);
+        #pragma omp parallel for schedule(static) if(wide() && n >= 512)
+        for (long r = 0; r < long(n); ++r) {
+            const size_t s = rows.index.first[r];
+            alignas(32) float v[W];
+            for (int c = 0; c < K; ++c) {
+                const size_t j = s*K+c;
+                rows.middle.e[r*K+c] = exponent(a, j) + exponent(b, j)
+                    + join(row(a, s, c), row(b, s, c), v+c*SP);
+            }
+            cross(matrix, v, rows.middle.v.data()+r*W);
+            if (onward) {
+                cross(onward_matrix, v, onward->v.data()+r*W);
+                std::memcpy(onward->e.data()+r*K, rows.middle.e.data()+r*K, K*sizeof(int32_t));
+            }
+        }
+    }
+    // One trial insertion of a pruned subtree into the middle of an edge.
+    // `incoming` and `third` meet at the near end of the edge.
+    // `far` is the message at the other end.
     // Fills the pendant-branch coefficients and, with `next`, the message
     // carried across the whole edge. Nothing else leaves the registers.
-    void insertion(const uint8_t* tip_codes, const std::vector<double>& xs, const std::vector<int32_t>& xe, const Vec& incoming, const Src& third, const Pre& far,
-                   const Midpoints& mid, int edge, int far_node, Coefficients& out, Vec* next) const {
+    Src insertion(const uint8_t* tip_codes, const Projection& subtree, const Src& incoming, const Src& third, const Pre& far,
+                   const Midpoints& mid, int edge, int far_node, Coefficients& out, Vec* next, JointRows& scratch) const {
         shape(out);
-        if (next) next->reserve(P_);
         const size_t first = size_t(edge) * K * S * SP;
         const float* mh = mid.matrix.data() + first;
         const float* mf = pm_.data() + first;
         const float* table = far.codes ? mid.tip.data() + size_t(g.leaf[far_node]) * K * NC_ * SP : nullptr;
         const RepeatedSide& side = mid.side[entry(edge, far_node)];
+        const bool indexed = joint_rows(incoming, third, scratch.index);
+        if (indexed) transport_rows(incoming, third, mh, scratch, mf, next);
+        else if (next) next->reserve(P_);
         #pragma omp parallel for schedule(static) if(wide())
-        for (long s = 0; s < long(P_); ++s) {
-            alignas(32) float here[W], near[W], away[W], joined[W];
-            double yt[K * S];
-            int e[K], he[K];
-            const size_t j = size_t(s) * K;
-            for (int c = 0; c < K; ++c) he[c] = incoming.e[j + c] + exponent(third, j + c) + join(&incoming.v[(j + c) * SP], row(third, s, c), here + c * SP);
-            if (far.codes) {
-                cross(mh, here, near);
-                for (int c = 0; c < K; ++c) e[c] = he[c] + join(near + c * SP, table + (size_t(c) * NC_ + far.codes[s]) * SP, joined + c * SP);
-            } else if (!side.pattern.empty()) {
-                cross(mh, here, near);
-                const size_t j0 = size_t(side.pattern[s]) * K;
-                for (int c = 0; c < K; ++c)
-                    e[c] = he[c] + side.midpoint.e[j0+c] + join(near+c*SP, side.midpoint.v.data()+(j0+c)*SP, joined+c*SP);
-            } else {
-                alignas(32) float t[W]; int fe[K];
-                load(far, s, t, fe);
-                cross_pair(mh, here, t, near, away);
-                for (int c = 0; c < K; ++c) e[c] = he[c] + fe[c] + join(near + c * SP, away + c * SP, joined + c * SP);
+        for (long base = 0; base < long(P_); base += 2) {
+            const size_t count = std::min<size_t>(2, P_ - size_t(base));
+            alignas(32) float here[2][W], near[2][W], far_input[2][W], away[2][W];
+            int he[2][K], fe[2][K];
+            const bool dense_far = !table && !side.pattern;
+            for (size_t n = 0; n < count; ++n) {
+                const size_t s = base + n, j = s * K;
+                if (!indexed) for (int c = 0; c < K; ++c)
+                    he[n][c] = exponent(incoming, j+c) + exponent(third, j+c)
+                        + join(row(incoming, s, c), row(third, s, c), here[n]+c*SP);
+                if (dense_far) load(far, s, far_input[n], fe[n]);
             }
-            if (next) { cross(mf, here, &next->v[j * SP]); std::memcpy(&next->e[j], he, sizeof he); }
-            if (!tip_codes) for (int c = 0; c < K; ++c) e[c] += xe[j + c];
-            const Spectrum px = tip_codes ? Spectrum{&tip_spectral_[size_t(tip_codes[s]) * S], 0} : Spectrum{&xs[j * S], S};
-            const Spectrum py = spectral(nullptr, s, joined, yt);
-            combine(px, py, e, s, out);
+            // A pair of sites shares both transition matrices. The odd tail
+            // uses the same state summation order as a full pair.
+            if (count == 2) {
+                if (!indexed) cross_pair(mh, here[0], here[1], near[0], near[1]);
+                if (dense_far) cross_pair(mh, far_input[0], far_input[1], away[0], away[1]);
+                if (next && !indexed) cross_pair(mf, here[0], here[1], &next->v[base*W], &next->v[(base+1)*W]);
+            } else {
+                if (!indexed) cross(mh, here[0], near[0]);
+                if (dense_far) cross(mh, far_input[0], away[0]);
+                if (next && !indexed) cross(mf, here[0], &next->v[base*W]);
+            }
+            for (size_t n = 0; n < count; ++n) {
+                const size_t s = base + n, j = s * K;
+                alignas(32) float joined[W];
+                double yt[K*S]; int e[K];
+                const size_t r = indexed ? scratch.index.sites[s] : 0;
+                const float* near_row = indexed ? scratch.middle.v.data()+r*W : near[n];
+                const int* near_exp = indexed ? scratch.middle.e.data()+r*K : he[n];
+                const size_t sj = (subtree.pattern ? size_t(subtree.pattern[s]) : s)*K;
+                for (int c = 0; c < K; ++c) {
+                    const float* other;
+                    int scale = 0;
+                    if (table) other = table + (size_t(c)*NC_ + far.codes[s])*SP;
+                    else if (side.pattern) {
+                        const size_t k = size_t(side.pattern[s])*K + c;
+                        other = side.midpoint.v.data() + k*SP;
+                        scale = side.midpoint.e[k];
+                    } else { other = away[n]+c*SP; scale = fe[n][c]; }
+                    e[c] = near_exp[c] + scale + join(near_row+c*SP, other, joined+c*SP);
+                    if (!tip_codes) e[c] += subtree.scales[sj+c];
+                }
+                if (next && !indexed) std::memcpy(&next->e[j], he[n], sizeof he[n]);
+                const Spectrum px = tip_codes ? Spectrum{&tip_spectral_[size_t(tip_codes[s])*S], 0} : Spectrum{&subtree.values[sj*S], S};
+                combine(px, spectral(nullptr, s, joined, yt), e, s, out);
+            }
         }
+        if (!next) return {};
+        if (!indexed) return next->src();
+        return {next->v.data(), next->e.data(), nullptr, nullptr, scratch.index.sites.data(), scratch.index.first.size()};
     }
 
     // Jointly fitted lengths and log-likelihood of one of the three
     // arrangements around an internal edge. passes == 0 fits the central
     // branch only. Requires prepare() of the six nodes of the neighbourhood.
-    Move fit_arrangement(const Neighborhood& n, int alternative, int passes, Local& local) const {
+    Move fit_arrangement(const Neighborhood& n, int alternative, int passes, Local& local, double screened_length = -1) const {
         Move out; out.edge = n.central; out.alternative = alternative; out.lengths = n.lengths;
         Src t[4];
         for (int i = 0; i < 4; ++i) t[i] = arrive(n.edge[i], n.node[i]);
@@ -781,17 +900,18 @@ public:
         for (int j = 0; j < 4; ++j) { const int i = perm[j]; mate[i] = perm[j ^ 1]; opposite[i][0] = perm[j < 2 ? 2 : 0]; opposite[i][1] = perm[j < 2 ? 3 : 1]; }
         auto central = [&] {
             Pre x, y; x.a = t[perm[0]]; x.b = t[perm[1]]; y.a = t[perm[2]]; y.b = t[perm[3]];
-            coefficients(x, y, local.coef);
+            coefficients(x, y, local);
             const auto r = local.coef.fit(out.lengths[4]); out.lengths[4] = r.first; out.likelihood = r.second;
         };
-        central();
+        if (passes && screened_length >= 0) out.lengths[4] = screened_length;
+        else central();
         for (int pass = 0; pass < passes; ++pass) {
             build_matrix(out.lengths[4], local.second, local); // the central length is fixed within a pass
             for (int i : {0, 1, 2, 3}) {
                 const Pre source = pre(n.edge[i], n.node[i]);
-                coefficients(source, t[opposite[i][0]], t[opposite[i][1]], local.second.data(), t[mate[i]], local.coef);
+                coefficients(source, t[opposite[i][0]], t[opposite[i][1]], local.second.data(), t[mate[i]], local);
                 out.lengths[i] = local.coef.fit(out.lengths[i]).first;
-                carry(source, out.lengths[i], local.T[i], local); t[i] = local.T[i].src();
+                t[i] = carry_indexed(source, out.lengths[i], local.T[i], local);
             }
             central();
         }
@@ -809,7 +929,7 @@ public:
         #pragma omp parallel for schedule(dynamic, 4)
         for (long e = 0; e < long(edges); ++e) {
             Local& local = locals_[omp_get_thread_num()];
-            coefficients(pre(int(e), g.edges[e].u), pre(int(e), g.edges[e].v), local.coef);
+            coefficients(pre(int(e), g.edges[e].u), pre(int(e), g.edges[e].v), local);
             proposed[e] = local.coef.fit(g.edges[e].length).first;
         }
         const auto before = g.edges;
@@ -850,6 +970,7 @@ public:
             for (int alternative = 0; alternative < 3; ++alternative) result[alternative] = fit_arrangement(n, alternative, 0, local);
             const int best = result[1].likelihood >= result[2].likelihood ? 1 : 2;
             ranked[j] = result[best]; ranked[j].baseline = result[0].likelihood;
+            ranked[j].baseline_length = result[0].lengths[4];
             ranked[j].gain = result[best].likelihood - result[0].likelihood;
         };
         // With few candidates each fit is spread over the sites instead. That
@@ -878,7 +999,8 @@ public:
         std::vector<Move> fitted(2 * ranked.size());
         auto fit = [&](long j) {
             const Move& c = ranked[j / 2];
-            fitted[j] = fit_arrangement(neighborhood(g, c.edge), j % 2 ? c.alternative : 0, passes, locals_[omp_get_thread_num()]);
+            fitted[j] = fit_arrangement(neighborhood(g, c.edge), j % 2 ? c.alternative : 0, passes, locals_[omp_get_thread_num()],
+                                        j % 2 ? c.lengths[4] : c.baseline_length);
         };
         if (spread(fitted.size())) {
             #pragma omp parallel for schedule(dynamic, 1)
@@ -931,8 +1053,23 @@ private:
     std::vector<Edge> synced_;            // the tree the stored messages were last checked against
     std::vector<int> slot_, free_;        // 2 * edge + (source is v): storage of that message
     std::vector<char> valid_, mark_;
-    std::unique_ptr<float[]> values_;
-    std::unique_ptr<int32_t[]> expo_;
+    // Sites with identical observations behind an edge have identical messages.
+    // A layout depends on the two ordered child layouts, never on branch length.
+    struct Message {
+        size_t rows = 0;
+        std::unique_ptr<float[]> v;
+        std::unique_ptr<int32_t[]> e;
+        std::vector<uint16_t> pattern;
+        std::vector<size_t> first;  // one original site for each distinct pair
+        std::array<uint64_t, 2> children{};
+        uint64_t layout = 0;       // zero denotes dense; leaf IDs are 1..N
+        int depth = 0;
+    };
+    std::vector<Message> messages_;
+    uint64_t next_layout_ = 0;
+    std::vector<uint32_t> pair_keys_;
+    std::vector<uint16_t> pair_ids_;
+
     std::vector<float> pm_, tip_;
     std::vector<double> pm_length_;       // branch length each transition matrix was built for
     std::vector<int> tip_edge_;           // edge each leaf table was built for
@@ -945,16 +1082,67 @@ private:
 
     bool wide() const { return P_ >= 512 && !omp_in_parallel(); }
     int entry(int edge, int from) const { return 2 * edge + (g.edges[edge].u == from ? 0 : 1); }
-    Src stored(int d) const { return {values_.get() + size_t(slot_[d]) * P_ * W, expo_.get() + size_t(slot_[d]) * P_ * K, nullptr, nullptr}; }
+    Src stored(int d) const {
+        const auto& m = messages_[slot_[d]];
+        return {m.v.get(), m.e.get(), nullptr, nullptr, m.pattern.empty() ? nullptr : m.pattern.data(), m.first.size()};
+    }
+    void layout(Message& m, const Src& a, const Src& b, const std::array<uint64_t, 2>& children, int depth) {
+        if (m.rows && children == m.children) return;
+        m.children = children;
+        m.layout = 0;
+        m.depth = 0;
+        m.first.clear();
+        // Indirection is useful when it saves at least half of the dense
+        // site vectors. Keep indices bounded even on very wide alignments.
+        const size_t limit = std::min<size_t>(UINT16_MAX, P_ / 2);
+        if (children[0] && children[1] && limit) {
+            // Reuse one bounded open-addressing table while discovering layouts.
+            size_t capacity = 2;
+            while (capacity < 2*limit) capacity *= 2;
+            pair_keys_.assign(capacity, UINT32_MAX);
+            pair_ids_.resize(capacity);
+            m.pattern.resize(P_);
+            for (size_t s = 0; s < P_; ++s) {
+                const uint32_t l = a.codes ? a.codes[s] : a.pattern[s];
+                const uint32_t r = b.codes ? b.codes[s] : b.pattern[s];
+                const uint32_t key = (l << 16) | r;
+                const uint32_t hash = key * UINT32_C(2654435761);
+                size_t j = (hash ^ (hash >> 16)) & (capacity-1);
+                while (pair_keys_[j] != UINT32_MAX && pair_keys_[j] != key) j = (j+1) & (capacity-1);
+                if (pair_keys_[j] == UINT32_MAX) {
+                    if (m.first.size() == limit) { m.first.clear(); break; }
+                    pair_keys_[j] = key;
+                    pair_ids_[j] = uint16_t(m.first.size());
+                    m.first.push_back(s);
+                }
+                m.pattern[s] = pair_ids_[j];
+            }
+        }
+        if (m.first.empty()) {
+            std::vector<uint16_t>().swap(m.pattern);
+            std::vector<size_t>().swap(m.first);
+        } else {
+            m.layout = next_layout_++;
+            m.depth = depth;
+        }
+        const size_t rows = m.layout ? m.first.size() : P_;
+        if (m.rows < rows || (m.rows == P_ && m.layout)) {
+            m.v.reset(new float[rows * W]);
+            m.e.reset(new int32_t[rows * K]);
+            m.rows = rows;
+        }
+    }
     Src stored_or_tip(int edge, int from) const {
         const int leaf = g.leaf[from];
         if (leaf >= 0) return {nullptr, nullptr, &tip_[size_t(leaf) * K * NC_ * SP], pat_.states[leaf].data()};
         return stored(entry(edge, from));
     }
     __attribute__((always_inline)) inline const float* row(const Src& x, size_t s, int c) const {
-        return x.table ? x.table + (size_t(c) * NC_ + x.codes[s]) * SP : x.v + (s * K + c) * SP;
+        return x.table ? x.table + (size_t(c) * NC_ + x.codes[s]) * SP : x.v + ((x.pattern ? x.pattern[s] : s) * K + c) * SP;
     }
-    static int exponent(const Src& x, size_t j) { return x.e ? x.e[j] : 0; }
+    static int exponent(const Src& x, size_t j) {
+        return x.e ? x.e[x.pattern ? size_t(x.pattern[j / K])*K + j % K : j] : 0;
+    }
     __attribute__((always_inline)) static inline int normalize(float* v) {
         float m = 0;
         for (int a = 0; a < SP; ++a) m = std::max(m, v[a]);
@@ -1154,6 +1342,16 @@ private:
         for (int c = 0; c < K; ++c) spectral_of(v + c * SP, buffer + c * S);
         return {buffer, size_t(S)};
     }
+    Spectrum projection_at(const Pre& x, const Projection& cached, size_t s, double* values, int* scales) const {
+        if (cached.pattern) {
+            const size_t row = size_t(cached.pattern[s])*K;
+            std::memcpy(scales, cached.scales.data()+row, K*sizeof(*scales));
+            return {cached.values.data()+row*S, S};
+        }
+        alignas(32) float v[W];
+        load(x, s, v, scales);
+        return spectral(x.codes, s, v, values);
+    }
     // Coefficients of one site from the spectral forms of the two messages
     // and their summed exponents.
     __attribute__((always_inline)) inline void combine(const Spectrum& x, const Spectrum& y, const int* e, size_t s, Coefficients& out) const {
@@ -1162,7 +1360,17 @@ private:
         out.offset[s] = top * kLn2;
         for (int c = 0; c < K; ++c) {
             const double* px = x.at(c); const double* py = y.at(c);
-            const double factor = std::ldexp(1. / K, std::max(-2000, e[c] - top));
+            // With four categories, 2^(-2-gap) is normal through gap 1020.
+            // Use exact powers of two there; retain ldexp for the underflow tail.
+            static constexpr auto normal_scales = [] {
+                std::array<double, 1021> values{};
+                values[0] = 1. / K;
+                for (size_t i = 1; i < values.size(); ++i) values[i] = .5 * values[i-1];
+                return values;
+            }();
+            const unsigned gap = unsigned(top - e[c]);
+            const double factor = gap < normal_scales.size() ? normal_scales[gap]
+                : std::ldexp(1. / K, std::max(-2000, e[c] - top));
             double* a = &out.a[(s * K + c) * S];
             for (int k = 0; k < S; ++k) a[k] = px[k] * py[k] * factor;
         }
@@ -1240,10 +1448,11 @@ private:
     }
 
     // Recomputes the listed messages and whatever stale messages they are
-    // built from, children first. Each thread walks the list for its own
-    // block of sites, so what a message reads was written by the same thread.
+    // built from, children first. Small repeated-site tables are completed
+    // by depth, then each thread walks the dense jobs for its block of sites.
     void fill(const std::vector<int>& wanted) {
         std::vector<Job> jobs; std::vector<int> stack;
+        std::vector<std::vector<Job>> compressed;
         auto inputs = [&](int d, int out[2]) {
             const int e = d / 2, from = d % 2 ? g.edges[e].v : g.edges[e].u; int k = 0;
             for (int f : g.adj[from]) if (f != e) { const int far = g.other(f, from); out[k++] = g.leaf[far] < 0 ? entry(f, far) : -1; }
@@ -1264,15 +1473,51 @@ private:
                 }
                 stack.pop_back(); mark_[top] = 2;
                 const int e = top / 2; Job job; job.entry = top; int k = 0;
-                const Src out = stored(top);
-                job.v = const_cast<float*>(out.v); job.e = const_cast<int32_t*>(out.e); job.matrix = &pm_[size_t(e) * K * S * SP];
-                for (int f : g.adj[from]) if (f != e) (k++ ? job.b : job.a) = stored_or_tip(f, g.other(f, from));
-                jobs.push_back(job);
+                std::array<uint64_t, 2> children;
+                int depth = 1;
+                for (int f : g.adj[from]) if (f != e) {
+                    const int far = g.other(f, from), leaf = g.leaf[far];
+                    (k ? job.b : job.a) = stored_or_tip(f, far);
+                    if (leaf >= 0) children[k] = uint64_t(leaf) + 1;
+                    else {
+                        const auto& child = messages_[slot_[need[k]]];
+                        children[k] = child.layout;
+                        depth = std::max(depth, child.depth + 1);
+                    }
+                    ++k;
+                }
+                auto& output = messages_[slot_[top]];
+                layout(output, job.a, job.b, children, depth);
+                job.v = output.v.get(); job.e = output.e.get(); job.matrix = &pm_[size_t(e) * K * S * SP];
+                if (output.pattern.empty()) jobs.push_back(job);
+                else {
+                    if (compressed.size() < size_t(depth)) compressed.resize(depth);
+                    compressed[depth-1].push_back(job);
+                }
             }
+        }
+        // Repeated rows may refer to a site in another worker's block.
+        // Finish these small tables by subtree depth, then evaluate all dense
+        // directions with the usual cache-blocked traversal.
+        for (const auto& level : compressed) {
+            #pragma omp parallel for schedule(dynamic, 1) if(level.size() >= 4)
+            for (long i = 0; i < long(level.size()); ++i) {
+                const Job& job = level[i];
+                const auto& first = messages_[slot_[job.entry]].first;
+                const Pre x{nullptr, job.a, job.b};
+                for (size_t r = 0; r < first.size(); ++r) {
+                    alignas(32) float v[W];
+                    load(x, first[r], v, job.e + r*K);
+                    cross(job.matrix, v, job.v + r*W);
+                }
+            }
+            for (const Job& job : level) { valid_[job.entry] = 1; mark_[job.entry] = 0; }
         }
         if (jobs.empty()) return;
         const size_t threads = size_t(omp_get_max_threads());
-        const size_t block = std::max<size_t>(4, std::min((P_ + threads - 1) / threads, (size_t(1) << 22) / (jobs.size() * W * sizeof(float))));
+        // Give each worker one continuous range of site pairs. Revisiting
+        // every edge after only a few sites churns the TLB on large trees.
+        const size_t block = 2 * std::max<size_t>(1, (P_ + 2 * threads - 1) / (2 * threads));
         const long blocks = long((P_ + block - 1) / block);
         #pragma omp parallel for schedule(static)
         for (long blk = 0; blk < blocks; ++blk) {

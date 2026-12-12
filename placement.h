@@ -102,36 +102,6 @@ struct BackboneTree {
         return id;
     }
 
-    void attach(const std::vector<Placement>& placements, const std::vector<std::string>& names) {
-        std::map<int, std::map<double, std::vector<size_t>>> grouped;
-        for (size_t i = 0; i < placements.size(); ++i) grouped[placements[i].child][placements[i].distal].push_back(i);
-        for (const auto& edge : grouped) {
-            const int child = edge.first, parent = nodes.at(child).parent;
-            const double length = nodes[child].length;
-            int current = child;
-            double previous = 0;
-            for (const auto& group : edge.second) {
-                const double distal = group.first;
-                int vertex = current;
-                if (distal == length && length > 0) {
-                    vertex = parent;
-                } else if (distal != 0 || nodes[current].children.empty()) {
-                    vertex = add_node(-1, "", 0);
-                    nodes[vertex].children.push_back(current);
-                    nodes[current].parent = vertex;
-                    nodes[current].length = distal - previous;
-                    current = vertex;
-                    previous = distal;
-                }
-                for (auto index : group.second) add_node(vertex, names[index], placements[index].pendant);
-            }
-            nodes[current].length = length - previous;
-            nodes[current].parent = parent;
-            auto& children = nodes[parent].children;
-            *std::find(children.begin(), children.end(), child) = current;
-        }
-    }
-
     std::string newick() const {
         std::ostringstream out;
         out << std::setprecision(17);

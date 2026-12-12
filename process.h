@@ -1,7 +1,6 @@
 #pragma once
 
-// External programs (CCPhylo DNJ, nhmmer, hmmalign): started without a shell,
-// output to files, bounded in time, and their resource use reported back.
+// Launch CCPhylo and isolated RabbitTree workers without a shell.
 #include <cerrno>
 #include <chrono>
 #include <cstring>
@@ -10,7 +9,6 @@
 #include <spawn.h>
 #include <stdexcept>
 #include <string>
-#include <sys/resource.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -24,21 +22,16 @@ namespace rabbit_tree {
 struct Command {
     std::vector<std::string> arguments;
     std::string output;            // standard output; empty: inherited
-    std::string errors;            // standard error; empty: follows standard output when `output` is set
-    bool exclusive = false;        // refuse to overwrite `output` and `errors`
+    bool exclusive = false;        // refuse to overwrite `output`
     std::vector<std::pair<std::string, std::string>> environment;  // set on top of this process's environment
     double timeout = 0;            // seconds; 0: none
+    std::string executable;        // optional executable path when argv[0] is a display name
 };
 
-struct ChildUsage {
-    double user_seconds = 0, system_seconds = 0;
-    long minor_faults = 0;
-    void add(const ChildUsage& other) { user_seconds += other.user_seconds; system_seconds += other.system_seconds; minor_faults += other.minor_faults; }
-};
 
 // Runs the command to its end. Throws when it cannot be started, exits with a
 // non-zero status, is killed, or outlasts its time.
-inline ChildUsage run_command(const Command& command) {
+inline void run_command(const Command& command) {
     if (command.arguments.empty()) throw std::invalid_argument("Empty command");
     std::vector<std::string> strings = command.arguments;
     std::vector<char*> argv;
@@ -63,27 +56,25 @@ inline ChildUsage run_command(const Command& command) {
     const int mode = O_WRONLY | O_CREAT | (command.exclusive ? O_EXCL : O_TRUNC);
     int error = 0;
     if (!command.output.empty()) error = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, command.output.c_str(), mode, 0644);
-    if (!error && !command.errors.empty()) error = posix_spawn_file_actions_addopen(&actions, STDERR_FILENO, command.errors.c_str(), mode, 0644);
-    else if (!error && !command.output.empty()) error = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
+    if (!error && !command.output.empty()) error = posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO);
     pid_t pid = -1;
-    if (!error) error = posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), envp.data());
+    const char* path = command.executable.empty() ? argv[0] : command.executable.c_str();
+    if (!error) error = posix_spawnp(&pid, path, &actions, nullptr, argv.data(), envp.data());
     posix_spawn_file_actions_destroy(&actions);
     if (error) throw std::runtime_error("Cannot start " + command.arguments[0] + ": " + std::strerror(error));
 
     int status = 0;
-    struct rusage usage;
-    std::memset(&usage, 0, sizeof usage);
     bool expired = false;
     if (command.timeout > 0) {
         const auto deadline = std::chrono::steady_clock::now() + std::chrono::duration<double>(command.timeout);
         auto pause = std::chrono::microseconds(200);
         for (;;) {
-            const pid_t done = wait4(pid, &status, WNOHANG, &usage);
+            const pid_t done = waitpid(pid, &status, WNOHANG);
             if (done == pid) break;
             if (done < 0 && errno != EINTR) throw std::runtime_error("Lost track of " + command.arguments[0]);
             if (std::chrono::steady_clock::now() >= deadline) {
                 kill(pid, SIGKILL);
-                while (wait4(pid, &status, 0, &usage) < 0 && errno == EINTR) {}
+                while (waitpid(pid, &status, 0) < 0 && errno == EINTR) {}
                 expired = true;
                 break;
             }
@@ -92,19 +83,14 @@ inline ChildUsage run_command(const Command& command) {
         }
     } else {
         pid_t done;
-        do { done = wait4(pid, &status, 0, &usage); } while (done < 0 && errno == EINTR);
+        do { done = waitpid(pid, &status, 0); } while (done < 0 && errno == EINTR);
         if (done != pid) throw std::runtime_error("Lost track of " + command.arguments[0]);
     }
     if (expired) throw std::runtime_error(command.arguments[0] + " did not finish within its time limit");
     if (!WIFEXITED(status) || WEXITSTATUS(status)) {
-        std::string where = command.errors.empty() ? command.output : command.errors;
+        const auto& where = command.output;
         throw std::runtime_error(command.arguments[0] + " failed" + (where.empty() ? std::string() : ". See " + where));
     }
-    ChildUsage out;
-    out.user_seconds = double(usage.ru_utime.tv_sec) + 1e-6 * double(usage.ru_utime.tv_usec);
-    out.system_seconds = double(usage.ru_stime.tv_sec) + 1e-6 * double(usage.ru_stime.tv_usec);
-    out.minor_faults = usage.ru_minflt;
-    return out;
 }
 
 }  // namespace rabbit_tree

@@ -1,7 +1,6 @@
 #include "bindash_index.h"
 #include <algorithm>
 #include <atomic>
-#include <chrono>
 #include <cmath>
 #include <exception>
 #include <iostream>
@@ -19,61 +18,13 @@ namespace {
 void require(bool condition, const char* message) {
     if (!condition) throw std::invalid_argument(message);
 }
-std::vector<uint32_t> allIds(size_t size) {
-    std::vector<uint32_t> result(size);
-    std::iota(result.begin(), result.end(), 0u);
-    return result;
-}
 }
 
-Data::Data(const std::vector<SketchInfo>& input, int threads, bool cache_values) {
-    require(threads > 0, "BinDash index requires positive threads");
-    require(input.size() <= size_t(std::numeric_limits<int>::max()),
-            "BinDash clustering exceeds supported genome IDs");
-    if (input.empty()) return;
-    require(input.front().binDash != nullptr, "Missing BinDash sketch");
-    const auto& first = *input.front().binDash;
-    bins = first.getNumBins(); bits = first.getBbits(); k = first.getKmerSize(); seed = first.getSeed();
-    require(bins > 0 && bins % 64 == 0 && bins < UINT32_MAX, "Invalid BinDash bin count");
-    require(bits == 16, "Indexed BinDash clustering requires 16-bit signatures");
-    require(k > 0, "Invalid BinDash k-mer size");
-    original_ids_.reserve(input.size());
-    require(input.size() <= packed_.max_size() / packedWords(), "BinDash packed cache is too large");
-    packed_.resize(input.size() * packedWords());
-    // Finish all lazy mutation before parallel reads; validate every member,
-    // not a sample. Empty packed signatures retain native BinDash semantics.
-    for (const auto& info : input) {
-        require(info.binDash != nullptr, "Missing BinDash sketch");
-        const auto& value = *info.binDash;
-        require(value.getNumBins() == bins && value.getBbits() == bits &&
-                value.getKmerSize() == k && value.getSeed() == first.getSeed(),
-                "Incompatible BinDash sketch parameters");
-        require(info.kmerSize == k, "Inconsistent BinDash k-mer metadata");
-        require(!info.isContainment, "BinDash index does not support containment clustering");
-        const auto& packed = value.packedSignatures();
-        require(packed.size() == packedWords(), "Incomplete BinDash packed signature");
-        std::copy(packed.begin(), packed.end(), packed_.data() + original_ids_.size() * packedWords());
-        original_ids_.push_back(info.id);
-    }
-    initializeDistances();
-    if (cache_values) {
-        require(size() <= values_.max_size() / bins, "BinDash decoded cache is too large");
-        values_.resize(size() * bins);
-        #pragma omp parallel for num_threads(threads) schedule(static)
-        for (size_t id = 0; id < size(); ++id) decode(id, values_.data() + id * bins);
-    }
-}
-
-Data::Data(const std::vector<SketchInfo>& input, uint32_t count, int kmer, uint64_t hash_seed)
-    : bins(count), k(kmer), seed(hash_seed) {
-    require(input.size() <= size_t(std::numeric_limits<int>::max()), "Too many BinDash genomes");
+Data::Data(size_t n, uint32_t count, int kmer, uint64_t hash_seed)
+    : bins(count), k(kmer), seed(hash_seed), size_(n) {
+    require(n <= size_t(std::numeric_limits<int>::max()), "Too many BinDash genomes");
     require(bins > 0 && bins % 64 == 0 && bins < UINT32_MAX && k > 0,
             "Invalid flat BinDash parameters");
-    original_ids_.reserve(input.size());
-    for (const auto& info : input) {
-        require(info.kmerSize == k && !info.isContainment, "Incompatible flat BinDash metadata");
-        original_ids_.push_back(info.id);
-    }
     initializeDistances();
 }
 
@@ -83,33 +34,11 @@ void Data::initializeDistances() {
     for (uint32_t count = 0; count <= bins; ++count) {
         const double matched = double(count) / double(bins);
         const double j = std::max(0.0, std::min(1.0, (matched - random) / (1.0 - random)));
-        // Same expression and clamp order as SketchInfo::sketchDistance.
         double distance = j >= 1.0 ? 0.0 : j <= 0.0 ? 1.0 :
             -std::log(2.0 * j / (1.0 + j)) / static_cast<double>(k);
         if (!std::isfinite(distance) || distance >= 1.0) distance = 1.0;
         else if (distance <= 0.0) distance = 0.0;
         distances_[count] = distance;
-    }
-}
-
-void Data::validateInput(const std::vector<SketchInfo>& input) const {
-    require(input.size() == size(), "Prepared BinDash input size changed");
-    for (size_t id = 0; id < size(); ++id) {
-        const auto& info = input[id];
-        require(info.id == original_ids_[id] && info.kmerSize == k && !info.isContainment,
-                "Prepared BinDash input order or metadata changed");
-        // Legacy callers may still supply objects. They are not retained or
-        // dereferenced by query kernels; production supplies metadata only.
-        if (info.binDash) {
-            const auto& sketch = *info.binDash;
-            require(sketch.getNumBins() == bins && sketch.getBbits() == bits &&
-                    sketch.getKmerSize() == k && sketch.getSeed() == seed,
-                    "Prepared BinDash sketch parameters changed");
-            const auto& packed = sketch.packedSignatures();
-            require(packed.size() == packedWords() &&
-                    std::equal(packed.begin(), packed.end(), signatures(id)),
-                    "Prepared BinDash sketch values changed");
-        }
     }
 }
 
@@ -120,7 +49,7 @@ const uint16_t* Data::row(uint32_t id) const {
 }
 
 Data::Data(const Data& source, int node)
-    : bins(source.bins), bits(source.bits), k(source.k), seed(source.seed), original_ids_(source.original_ids_),
+    : bins(source.bins), bits(source.bits), k(source.k), seed(source.seed), size_(source.size_),
       values_(source.values_.begin(), source.values_.end(), rabbit_numa::Allocator<uint16_t>(node)),
       packed_(source.packed_.begin(), source.packed_.end(), rabbit_numa::Allocator<uint64_t>(node)),
       distances_(source.distances_) {}
@@ -129,37 +58,9 @@ const uint64_t* Data::signatures(uint32_t id) const {
     return packed_.data() + size_t(id) * packedWords();
 }
 
-void Data::decode(uint32_t id, uint16_t* destination) const {
-    const auto* packed = signatures(id);
-    for (uint32_t bin = 0; bin < bins; ++bin) {
-        uint16_t value = 0;
-        for (uint32_t bit = 0; bit < bits; ++bit)
-            value |= uint16_t(((packed[size_t(bin / 64) * bits + bit] >> (bin % 64)) & 1ULL) << bit);
-        destination[bin] = value;
-    }
-}
-
 uint32_t Data::common(uint32_t a, uint32_t b) const {
     return static_cast<uint32_t>(Sketch::BinDash::countSameBits(
         signatures(a), signatures(b), bins / 64, bits));
-}
-
-uint32_t Data::commonBounded(uint32_t a, uint32_t b, double limit) const {
-    if (limit >= 1.0 || bins <= 512) return common(a, b);
-    const auto* lhs = signatures(a);
-    const auto* rhs = signatures(b);
-    const uint32_t groups = bins / 64;
-    uint32_t matches = 0;
-    // Reuse the native SIMD kernel on contiguous 512-bin blocks. This is an
-    // upper-bound rejection, never a partial-signature similarity estimate.
-    for (uint32_t first = 0; first < groups; first += 8) {
-        const uint32_t count = std::min(uint32_t(8), groups - first);
-        matches += uint32_t(Sketch::BinDash::countSameBits(
-            lhs + size_t(first) * bits, rhs + size_t(first) * bits, count, bits));
-        const uint32_t remaining = (groups - first - count) * 64;
-        if (remaining && distance(matches + remaining) > limit) return UINT32_MAX;
-    }
-    return matches;
 }
 
 uint32_t Data::minimumCommon(double threshold) const {
@@ -175,12 +76,7 @@ uint32_t Data::minimumCommon(double threshold) const {
     return low;
 }
 
-Index::Index(const Data& data, int threads) { build(data, allIds(data.size()), threads); }
-Index::Index(const Data& data, const std::vector<uint32_t>& ids, int threads) {
-    build(data, ids, threads);
-}
-
-Index::Index(const Index& source, int node) : postings_(source.postings_), keys_(source.keys_) {
+Index::Index(const Index& source, int node) : keys_(source.keys_) {
     bins_.reserve(source.bins_.size());
     for (const auto& source_bin : source.bins_) {
         bins_.emplace_back(node);
@@ -188,7 +84,6 @@ Index::Index(const Index& source, int node) : postings_(source.postings_), keys_
         target.values.assign(source_bin.values.begin(), source_bin.values.end());
         target.offsets.assign(source_bin.offsets.begin(), source_bin.offsets.end());
         target.ids.assign(source_bin.ids.begin(), source_bin.ids.end());
-        target.key_offset = source_bin.key_offset;
     }
 }
 
@@ -200,7 +95,6 @@ std::shared_ptr<const NumaReplicas> NumaReplicas::create(const Data& data, const
     auto result = std::make_shared<NumaReplicas>();
     result->nodes = rabbit_numa::discover(threads);
     if (result->nodes.empty()) {
-        std::cerr << "-----BinDash NUMA: shared fallback (fewer than two usable CPU/memory nodes)\n";
         return {};
     }
     // Include a conservative worst-case geometrically grown Greedy posting
@@ -212,10 +106,8 @@ std::shared_ptr<const NumaReplicas> NumaReplicas::create(const Data& data, const
         count * (size_t(data.bins) * 3 + 8) < rabbit_numa::mappingLimit() / 2;
     for (const auto& node : result->nodes) fits = fits && per_node <= node.free_bytes / 2;
     if (!fits) {
-        std::cerr << "-----BinDash NUMA: shared fallback (replica memory/mapping budget)\n";
         return {};
     }
-    const double started = omp_get_wtime();
     result->data.resize(count); result->index.resize(count);
     std::vector<std::exception_ptr> errors(count);
     #pragma omp parallel for num_threads(int(count)) schedule(static, 1)
@@ -235,50 +127,7 @@ std::shared_ptr<const NumaReplicas> NumaReplicas::create(const Data& data, const
         }
         return {};
     }
-    std::cerr << "-----BinDash NUMA replicas: nodes=";
-    for (size_t n = 0; n < count; ++n) std::cerr << (n ? "," : "") << result->nodes[n].id;
-    std::cerr << " copies=" << count << " readonly_bytes=" << uint64_t(readonly_bytes * count)
-              << " placement=mbind query_affinity=node seconds=" << omp_get_wtime() - started << '\n';
     return result;
-}
-
-void Index::build(const Data& data, std::vector<uint32_t> ids, int threads) {
-    require(threads > 0, "BinDash index requires positive threads");
-    std::sort(ids.begin(), ids.end());
-    require(ids.empty() || ids.back() < data.size(), "Invalid BinDash posting ID");
-    require(std::adjacent_find(ids.begin(), ids.end()) == ids.end(), "Duplicate BinDash posting ID");
-    bins_.resize(data.bins);
-    if (ids.empty()) return;
-    // Check cache availability outside OpenMP, so a failed API precondition
-    // raises a normal exception instead of escaping a worker region.
-    data.row(ids.front());
-    std::vector<std::exception_ptr> errors(data.bins);
-    #pragma omp parallel for num_threads(threads) schedule(static)
-    for (uint32_t bin = 0; bin < data.bins; ++bin) {
-      try {
-        auto& target = bins_[bin];
-        std::vector<size_t> cursor(65536, 0);
-        for (auto id : ids) ++cursor[data.row(id)[bin]];
-        size_t nonempty = 0;
-        for (auto count : cursor) nonempty += count != 0;
-        target.values.reserve(nonempty); target.offsets.reserve(nonempty + 1);
-        size_t offset = 0;
-        for (uint32_t value = 0; value < cursor.size(); ++value) {
-            const size_t count = cursor[value];
-            if (count) {
-                target.values.push_back(uint16_t(value)); target.offsets.push_back(offset);
-                cursor[value] = offset; offset += count;
-            }
-        }
-        target.offsets.push_back(offset); target.ids.resize(ids.size());
-        for (auto id : ids) target.ids[cursor[data.row(id)[bin]]++] = id;
-      } catch (...) { errors[bin] = std::current_exception(); }
-    }
-    for (const auto& error : errors) if (error) std::rethrow_exception(error);
-    for (auto& bin : bins_) {
-        bin.key_offset = keys_;
-        postings_ += bin.ids.size(); keys_ += bin.values.size();
-    }
 }
 
 Posting Index::lookup(uint32_t bin, uint16_t value) const {
@@ -287,21 +136,13 @@ Posting Index::lookup(uint32_t bin, uint16_t value) const {
     if (found == source.values.end() || *found != value) return {};
     const size_t position = found - source.values.begin();
     return {source.ids.data() + source.offsets[position],
-            source.offsets[position + 1] - source.offsets[position],
-            source.key_offset + position, source.offsets[position]};
-}
-
-size_t Index::keyId(uint32_t bin, uint16_t value) const {
-    const auto& source = bins_.at(bin);
-    const auto found = std::lower_bound(source.values.begin(), source.values.end(), value);
-    if (found == source.values.end() || *found != value) return missingKey;
-    return source.key_offset + size_t(found - source.values.begin());
+            source.offsets[position + 1] - source.offsets[position]};
 }
 
 Index::BinView Index::binView(uint32_t bin) const {
     const auto& source = bins_.at(bin);
     return {source.values.data(), source.offsets.data(), source.ids.data(),
-            source.values.size(), source.key_offset};
+            source.values.size()};
 }
 
 size_t Index::bytes() const {
@@ -318,8 +159,6 @@ struct Builder::Impl {
         // in every (bin,value) entry. Only final 16-bit values are retained.
         std::vector<std::vector<uint16_t>> bins;
         std::vector<uint32_t> original_ids;
-        std::vector<uint32_t> final_ids;
-        std::vector<const Sketch::BinDash*> original_sketches;
         std::vector<uint64_t> packed;
         std::vector<uint16_t> values;
         int k = 0;
@@ -345,10 +184,6 @@ Builder::Builder(uint32_t bins, int threads) {
 
 Builder::~Builder() = default;
 
-void Builder::append(const Sketch::BinDash& sketch, uint32_t original_id) {
-    appendImpl(sketch, original_id, nullptr);
-}
-
 Sketch::BinDash& Builder::scratch(int k, uint64_t seed) {
     require(!impl_->finished.load(std::memory_order_acquire), "BinDash builder is already finished");
     thread_local std::unique_ptr<Sketch::BinDash> scratch;
@@ -360,11 +195,6 @@ Sketch::BinDash& Builder::scratch(int k, uint64_t seed) {
 }
 
 void Builder::finishSketch(Sketch::BinDash& sketch, uint32_t original_id) {
-    appendImpl(sketch, original_id, &sketch);
-}
-
-void Builder::appendImpl(const Sketch::BinDash& sketch, uint32_t original_id,
-                         Sketch::BinDash* consume) {
     require(!impl_->finished.load(std::memory_order_acquire),
             "BinDash streaming index is already finished");
     require(sketch.getNumBins() == impl_->bins && sketch.getBbits() == 16,
@@ -383,63 +213,37 @@ void Builder::appendImpl(const Sketch::BinDash& sketch, uint32_t original_id,
     const size_t offset = shard.packed.size();
     require(offset <= shard.packed.max_size() - stride, "BinDash packed shard is too large");
     shard.packed.resize(offset + stride);
-    if (consume) {
-        // Densify once, write native packed words and final 16-bit values in
-        // the same pass. There is no pack -> getBinValue round trip.
-        consume->finishInto(shard.values.data(), shard.packed.data() + offset);
-    } else {
-        const auto& packed = sketch.packedSignatures();
-        require(packed.size() == stride, "Incomplete BinDash packed signature");
-        std::copy(packed.begin(), packed.end(), shard.packed.data() + offset);
-        for (uint32_t bin = 0; bin < impl_->bins; ++bin) shard.values[bin] = sketch.getBinValue(bin);
-    }
+    // Densify once, write native packed words and final 16-bit values in
+    // the same pass. There is no pack -> getBinValue round trip.
+    sketch.finishInto(shard.values.data(), shard.packed.data() + offset);
     for (uint32_t bin = 0; bin < impl_->bins; ++bin)
         shard.bins[bin].push_back(shard.values[bin]);
     shard.original_ids.push_back(original_id);
-    shard.original_sketches.push_back(consume ? nullptr : &sketch);
 }
 
-std::unique_ptr<Prepared> Builder::finish(
-    const std::vector<SketchInfo>& finalsorted, int threads)
+std::unique_ptr<Prepared> Builder::finish(size_t n, int threads)
 {
     require(threads > 0, "BinDash streaming index requires positive threads");
     require(!impl_->finished.exchange(true, std::memory_order_acq_rel),
             "BinDash streaming index finish called more than once");
-    const auto start = std::chrono::steady_clock::now();
-    const size_t n = finalsorted.size();
     int k = 0;
     uint64_t seed = 42;
     for (const auto& shard : impl_->shards) if (!shard->original_ids.empty()) {
         if (!k) { k = shard->k; seed = shard->seed; }
         require(k == shard->k && seed == shard->seed, "Incompatible BinDash construction shards");
     }
-    std::unique_ptr<Prepared> result(new Prepared(finalsorted, impl_->bins, k ? k : 19, seed));
+    std::unique_ptr<Prepared> result(new Prepared(n, impl_->bins, k ? k : 19, seed));
 
-    std::vector<uint32_t> appended, expected;
-    appended.reserve(n); expected.reserve(n);
-    for (const auto& shard : impl_->shards)
-        appended.insert(appended.end(), shard->original_ids.begin(), shard->original_ids.end());
-    phmap::flat_hash_map<uint32_t, uint32_t> remap;
-    remap.reserve(n);
-    for (uint32_t id = 0; id < n; ++id) {
-        require(finalsorted[id].id >= 0, "BinDash streaming index requires nonnegative original IDs");
-        const uint32_t old = uint32_t(finalsorted[id].id);
-        require(remap.emplace(old, id).second, "Duplicate final BinDash original ID");
-        expected.push_back(old);
-    }
-    std::sort(appended.begin(), appended.end());
-    std::sort(expected.begin(), expected.end());
-    require(appended == expected,
-            "BinDash streaming postings and final sketch IDs differ or repeat");
+    std::vector<uint8_t> emitted(n, 0);
+    size_t count = 0;
     for (const auto& shard : impl_->shards) {
-        require(shard->original_ids.size() == shard->original_sketches.size(),
-                "Incomplete BinDash streaming append");
-        for (size_t i = 0; i < shard->original_ids.size(); ++i) {
-            const uint32_t id = remap.at(shard->original_ids[i]);
-            require(finalsorted[id].binDash == shard->original_sketches[i],
-                    "Final BinDash sketch differs from its construction postings");
+        for (uint32_t id : shard->original_ids) {
+            require(id < n && !emitted[id], "Invalid or duplicate BinDash input ordinal");
+            emitted[id] = 1;
+            ++count;
         }
     }
+    require(count == n, "Missing BinDash input ordinal");
     if (n == 0) {
         impl_->shards.clear();
         return result;
@@ -453,15 +257,6 @@ std::unique_ptr<Prepared> Builder::finish(
     require(n <= result->data.packed_.max_size() / stride, "BinDash flat packed array is too large");
     result->data.packed_.resize(n * stride);
 
-    // Production IDs are dense input ordinals. Preserve sparse-ID support for
-    // callers without allocating an array up to an arbitrary external ID.
-    std::vector<uint32_t> dense_remap;
-    if (uint64_t(expected.back()) < uint64_t(n) * 4 + 1024) {
-        dense_remap.resize(size_t(expected.back()) + 1, UINT32_MAX);
-        for (const auto& item : remap) dense_remap[item.first] = item.second;
-    }
-    const auto& read_remap = remap;
-    // Remap compact native signatures once, then release construction rows.
     // Kernels and NUMA replicas own arrays and never retain sketch objects.
     std::vector<std::exception_ptr> packed_errors(impl_->shards.size());
     #pragma omp parallel for num_threads(threads) schedule(static)
@@ -470,11 +265,8 @@ std::unique_ptr<Prepared> Builder::finish(
         auto& shard = *impl_->shards[s];
         require(shard.packed.size() == shard.original_ids.size() * stride,
                 "Incomplete BinDash construction signatures");
-        shard.final_ids.resize(shard.original_ids.size());
         for (size_t i = 0; i < shard.original_ids.size(); ++i) {
-            const uint32_t original = shard.original_ids[i];
-            const uint32_t id = dense_remap.empty() ? read_remap.at(original) : dense_remap.at(original);
-            shard.final_ids[i] = id;
+            const uint32_t id = shard.original_ids[i];
             std::copy_n(shard.packed.data() + i * stride, stride,
                         result->data.packed_.data() + size_t(id) * stride);
         }
@@ -491,10 +283,10 @@ std::unique_ptr<Prepared> Builder::finish(
         size_t seen = 0;
         for (auto& shard : impl_->shards) {
             auto& source = shard->bins[bin];
-            require(source.size() == shard->final_ids.size(), "Incomplete BinDash construction column");
+            require(source.size() == shard->original_ids.size(), "Incomplete BinDash construction column");
             for (size_t i = 0; i < source.size(); ++i) {
                 const uint16_t value = source[i];
-                const uint32_t id = shard->final_ids[i];
+                const uint32_t id = shard->original_ids[i];
                 result->data.values_[size_t(id) * impl_->bins + bin] = value;
                 ++cursor[value]; ++seen;
             }
@@ -526,27 +318,11 @@ std::unique_ptr<Prepared> Builder::finish(
     }
     for (const auto& error : errors) if (error) std::rethrow_exception(error);
     for (auto& bin : result->index.bins_) {
-        bin.key_offset = result->index.keys_;
-        result->index.postings_ += bin.ids.size();
         result->index.keys_ += bin.values.size();
     }
     impl_->shards.clear();
     result->numa = NumaReplicas::create(result->data, result->index, threads);
-    std::cerr << "-----BinDash streaming index compacted from construction postings: "
-              << n << " sketches, " << result->index.keys() << " keys, "
-              << result->index.postings() << " postings, "
-              << result->index.bytes() << " CSR bytes, "
-              << std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count()
-              << " s; flat signatures, no retained sketch objects; no post-hoc sketch decoding\n";
     return result;
 }
 
-void Scratch::begin() {
-    touched.clear();
-    if (++epoch == 0) { std::fill(marks.begin(), marks.end(), 0); epoch = 1; }
-}
-void Scratch::add(uint32_t id) {
-    if (marks[id] != epoch) { marks[id] = epoch; counts[id] = 1; touched.push_back(id); }
-    else ++counts[id];
-}
 } // namespace rabbit_bindash

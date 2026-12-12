@@ -1,9 +1,6 @@
 #pragma once
 
-// Pairwise p-distances read directly from an aligned FASTA. The Sketch stage
-// still decides grouping and backbone membership; this evidence only replaces
-// the distances used for the backbone DNJ matrix and for query placement.
-// Distances are computed on demand, so no n-by-n matrix is ever stored.
+// Protein p-distances for representative DNJ. Stream the lower triangle.
 #include "phylip_rows.h"
 #include <cstdint>
 #include <fstream>
@@ -18,18 +15,8 @@ class AlignmentEvidence {
 public:
     static constexpr uint8_t kMissing = 0xff;
 
-    // FASTA record names in file order (headers only).
-    static std::vector<std::string> header_labels(const std::string& path) {
-        std::ifstream input(path);
-        if (!input) throw std::runtime_error("Cannot read evidence alignment: " + path);
-        std::vector<std::string> names;
-        for (std::string line; std::getline(input, line);)
-            if (!line.empty() && line[0] == '>') names.push_back(line.substr(1, line.find_first_of(" \t\r", 1) - 1));
-        return names;
-    }
-
     // Rows are stored in `labels` order; every label must occur exactly once.
-    static AlignmentEvidence read(const std::string& path, const std::vector<std::string>& labels, bool protein) {
+    static AlignmentEvidence read(const std::string& path, const std::vector<std::string>& labels) {
         std::ifstream input(path);
         if (!input) throw std::runtime_error("Cannot read evidence alignment: " + path);
         std::vector<std::string> names, rows;
@@ -48,11 +35,10 @@ public:
         e.codes_.assign(size_t(e.n_) * e.stride_, kMissing);
         uint8_t table[256];
         for (int c = 0; c < 256; ++c) table[c] = kMissing;
-        const std::string alphabet = protein ? "ARNDCQEGHILKMFPSTWYV" : "ACGT";
+        const std::string alphabet = "ARNDCQEGHILKMFPSTWYV";
         for (size_t i = 0; i < alphabet.size(); ++i) {
             table[uint8_t(alphabet[i])] = uint8_t(i); table[uint8_t(alphabet[i] | 0x20)] = uint8_t(i);
         }
-        if (!protein) table[uint8_t('U')] = table[uint8_t('u')] = 3;
         for (uint32_t i = 0; i < e.n_; ++i) {
             if (rows[i].size() != e.columns_) throw std::runtime_error("Evidence alignment rows have different lengths");
             uint8_t* row = &e.codes_[size_t(i) * e.stride_];

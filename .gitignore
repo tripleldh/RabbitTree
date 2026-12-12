@@ -6,16 +6,14 @@
 !*.md
 !LICENSE.txt
 !Makefile
+!/vendor/hmmer34/domain.awk
 !.gitignore
 !.gitattributes
 _build/
-__pycache__/
-.venv/
 library/
 data/
 results/
 output/
-*.py[cod]
 *.so
 *.o
 !/markers/bac31/profiles.json
@@ -23,3 +21,4 @@ output/
 !/markers/bac31/reference_dna/*.fna
 !/markers/bac31/alignments/*.afa
 !/markers/bac31/profiles/*.hmm
+/hmmer-3.4/

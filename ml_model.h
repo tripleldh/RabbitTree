@@ -3,7 +3,7 @@
 // Reversible substitution models for the native likelihood engine: DNA GTR
 // and the fixed LG amino-acid matrix, both with a four-category discrete
 // Gamma mixture. No topology search or external numeric library is used.
-#include "dna_site_model.h"
+#include "gamma_rates.h"
 #include <string>
 #include <vector>
 

@@ -276,6 +276,31 @@ int main(int argc, char** argv) {
             for (int i = 0; i < 16; ++i) CHECK(std::abs(p[i] - q[i]) < 1e-11, "GTR transition agrees with dna_site_model.h");
         }
     }
+    {   // A large Cartesian product with only a few observed combinations.
+        // Reuse the same table after a dense input exceeded its row budget.
+        Patterns patterns;
+        patterns.S = 4; patterns.weights.assign(256, 1);
+        Engine<4, 4> engine(patterns, gtr, Graph{});
+        std::array<uint16_t, 256> left{}, right{};
+        Engine<4, 4>::Src x, y;
+        x.pattern = left.data(); y.pattern = right.data();
+        x.distinct = y.distinct = 32;
+        Engine<4, 4>::JointIndex index;
+        for (unsigned shifts : {2u, 8u, 2u}) {
+            for (size_t s = 0; s < left.size(); ++s) {
+                left[s] = s % 32;
+                right[s] = (left[s] + (s / 32) % shifts) % 32;
+            }
+            const bool indexed = engine.joint_rows(x, y, index);
+            CHECK(indexed == (shifts == 2), "joint pattern density selection");
+            if (!indexed) continue;
+            CHECK(index.first.size() == 64, "distinct joint patterns");
+            for (size_t s = 0; s < left.size(); ++s) {
+                const size_t first = index.first.at(index.sites.at(s));
+                CHECK(left[first] == left[s] && right[first] == right[s], "joint pattern collision");
+            }
+        }
+    }
     {   // Same full-tree likelihood as the earlier DNA engine on a larger case.
         auto data = simulate(gtr, 24, 500, 3, "ACGT", 0.05);
         write_text(dir + "/cross.fa", fasta(data)); write_text(dir + "/cross.nwk", data.newick);
@@ -285,19 +310,6 @@ int main(int argc, char** argv) {
         auto old_graph = site::Graph::read(dir + "/cross.nwk", old_alignment); site::Model old(pi, rates, .7);
         const double expected = site::messages(old_graph, old_patterns, old, false).likelihood, got = engine.compute(false);
         CHECK(std::abs(expected - got) < 2e-3, "DNA likelihood agrees with dna_site_tree.h " + std::to_string(got) + " vs " + std::to_string(expected));
-    }
-    {   // Constant columns omitted from the alignment enter as weighted constant patterns.
-        auto base = Alignment::read(dir + "/cross.fa", false);
-        const auto plain = Patterns::make(base);
-        auto with = base; with.constant_sites = 1000;
-        const auto extra = Patterns::make(with);
-        auto total = [](const Patterns& p) { double sum = 0; for (double w : p.weights) sum += w; return sum; };
-        CHECK(extra.size() == plain.size() + 4 && std::abs(total(extra) - total(plain) - 1000) < 1e-9 &&
-              extra.columns == plain.columns + 1000, "constant sites add four weighted patterns");
-        for (size_t p = plain.size(); p < extra.size(); ++p)
-            for (size_t j = 1; j < extra.states.size(); ++j) CHECK(extra.states[j][p] == extra.states[0][p], "constant pattern has one state");
-        const auto subset = Patterns::make(with, 100), subset_plain = Patterns::make(base, 100);
-        CHECK(std::abs(total(subset) - total(subset_plain) - 1000.0 * 100 / base.columns) < 1e-9, "thinned subset keeps the constant ratio");
     }
     {   // Multifurcating input is completed with minimum-length edges.
         write_text(dir + "/poly.nwk", "(a:0.1,b:0.1,c:0.2,d:0.1,(e:0.1,f:0.1,g:0.3):0.2);\n");

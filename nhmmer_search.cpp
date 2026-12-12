@@ -3,7 +3,6 @@
 #include "nhmmer_search.h"
 #include <stdexcept>
 
-#ifdef RABBIT_TREE_HMMER34
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -18,12 +17,11 @@ extern "C" {
 #include "esl_exponential.h"
 #include "esl_gumbel.h"
 }
+#include "vendor/hmmer34/seed_scan.h"
 static_assert(std::string_view(HMMER_VERSION) == "3.4" && std::string_view(EASEL_VERSION) == "0.49",
               "RabbitTree's nucleotide search requires HMMER 3.4 and Easel 0.49");
-#endif
 
 namespace rabbit_tree {
-#ifdef RABBIT_TREE_HMMER34
 namespace {
 template<auto Destroy, class T>
 auto own(T* pointer) {
@@ -52,6 +50,7 @@ class TargetSearch {
     P7_BG* bg;
     P7_TOPHITS* hits;
     WindowList seeds, windows;
+    SeedScan scanner;
     std::unique_ptr<P7_BG, decltype(&p7_bg_Destroy)> scratch_bg;
     std::unique_ptr<ESL_SQ, decltype(&esl_sq_Destroy)> region;
     std::vector<float> emission_scores, emissions;
@@ -203,7 +202,7 @@ public:
         p7_oprofile_ReconfigMSVLength(om, om->max_length);
         auto& list = seeds.list;
         list.count = 0;
-        check(p7_SSVFilter_longtarget(source.dsq, source.n, om, p->oxf, data, bg, p->F1, &list), "Seed windows");
+        check(scanner.scan(source.dsq, source.n, om, p->oxf, data, bg, p->F1, &list), "Seed windows");
         if (list.count == 0) return;
         check(p7_oprofile_GetFwdEmissionArray(om, bg, emissions.data()), "Prepare emission scores");
         if (!data->prefix_lengths) check(p7_hmm_ScoreDataComputeRest(om, data), "Prepare window extension");
@@ -214,7 +213,6 @@ public:
 
 }
 
-bool has_nhmmer_kernel() { return true; }
 
 void search_nhmmer_batch(const char* profile_path, const char* fasta,
                          const char* table, const char* alignment_report) {
@@ -258,7 +256,7 @@ void search_nhmmer_batch(const char* profile_path, const char* fasta,
     pipeline->Z_setby = p7_ZSETBY_OPTION;
     pipeline->strands = p7_STRAND_BOTH;
     pipeline->block_length = 256 * 1024;
-    pipeline->show_alignments = alignment_report != nullptr;
+    pipeline->show_alignments = true;
     check(p7_pli_NewModel(pipeline.get(), om.get(), bg.get()), "Initialize long-target search");
 
     TargetSearch scanner(pipeline.get(), om.get(), data.get(), bg.get(), hits.get());
@@ -311,17 +309,9 @@ void search_nhmmer_batch(const char* profile_path, const char* fasta,
     if (std::fprintf(tbl.get(), "# Query file:      %s\n# Target file:     %s\n# [ok]\n", profile_path, fasta) < 0)
         throw std::runtime_error("Write hit table trailer");
     if (std::fclose(tbl.release())) throw std::runtime_error("Flush hit table");
-    if (alignment_report) {
-        auto report = output(alignment_report);
-        check(p7_tophits_Domains(report.get(), hits.get(), pipeline.get(), 0), "Write alignment report");
-        if (std::fputs("\n//\n[ok]\n", report.get()) == EOF) throw std::runtime_error("Write alignment trailer");
-        if (std::fclose(report.release())) throw std::runtime_error("Flush alignment report");
-    }
+    auto report = output(alignment_report);
+    check(p7_tophits_Domains(report.get(), hits.get(), pipeline.get(), 0), "Write alignment report");
+    if (std::fputs("\n//\n[ok]\n", report.get()) == EOF) throw std::runtime_error("Write alignment trailer");
+    if (std::fclose(report.release())) throw std::runtime_error("Flush alignment report");
 }
-#else
-bool has_nhmmer_kernel() { return false; }
-void search_nhmmer_batch(const char*, const char*, const char*, const char*) {
-    throw std::runtime_error("Build with HMMER_SRC pointing to a configured HMMER 3.4 source tree");
-}
-#endif
 }

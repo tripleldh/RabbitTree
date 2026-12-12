@@ -1,6 +1,11 @@
 #pragma once
 
+#include "core_variation.h"
+
 namespace rabbit_tree {
+
+// Only the input path and length survive the streaming Sketch build.
+struct SketchInfo { std::string fileName; uint64_t totalSeqLength = 0; };
 
 namespace detail {
 // Sorted distinct candidate keys, bucketed by the same partition of the hash
@@ -13,16 +18,18 @@ class FlankKeyIndex {
     std::vector<uint32_t> first_;
     std::vector<uint16_t> rank_;
     size_t bins_ = 0;
+    bool one_per_bin_ = false;
 public:
     static constexpr size_t npos = SIZE_MAX;
-    void reset(const std::vector<uint64_t>& keys, uint32_t bins) {
+    void reset(const std::vector<uint64_t>& keys, uint32_t bins, bool one_per_bin = false) {
         if (!bins) throw std::invalid_argument("Core key index requires bins");
         if (keys.size() >= UINT32_MAX) throw std::length_error("Too many core candidates");
-        keys_ = keys; bins_ = bins;
+        keys_ = keys; bins_ = bins; one_per_bin_ = one_per_bin;
         first_.assign(size_t(bins) + 1, 0); rank_.assign(bins, 0);
         for (size_t i = 0; i < keys_.size(); ++i) {
             if (i && keys_[i - 1] >= keys_[i]) throw std::invalid_argument("Core candidates must be sorted and distinct");
             const auto at = FlankSketch::slot(keys_[i], bins_);
+            if (one_per_bin_ && first_[at.bin+1]) throw std::logic_error("Multiple core candidates in a singleton bin");
             ++first_[at.bin + 1]; rank_[at.bin] = at.rank;
         }
         for (size_t bin = 0; bin < bins_; ++bin) first_[bin + 1] += first_[bin];
@@ -31,6 +38,11 @@ public:
     // Position of `key` among the candidates, or npos.
     size_t find(uint64_t key) const {
         const auto at = FlankSketch::slot(key, bins_);
+        if (one_per_bin_) {
+            if (at.rank != rank_[at.bin]) return npos;
+            const size_t pos = first_[at.bin];
+            return pos < keys_.size() && keys_[pos] == key ? pos : npos;
+        }
         if (at.rank > rank_[at.bin]) return npos;
         const uint64_t* begin = keys_.data() + first_[at.bin];
         const uint64_t* end = keys_.data() + first_[at.bin + 1];
@@ -56,6 +68,7 @@ public:
 // are OpenMP tasks: small components run side by side, large ones spread.
 class CoreFlanks {
     std::vector<std::vector<uint64_t>> bases_;
+    std::vector<uint32_t> full_windows_;
     uint64_t usable_groups_ = 0, total_columns_ = 0;
 
     template<class Visitor>
@@ -127,13 +140,75 @@ class CoreFlanks {
         return keys;
     }
 
+    // A core key must win a bin in at least one member and occur in all
+    // members. A larger retained minimum in that bin proves the smaller
+    // key absent there. A missing/repeated minimum gives no such bound.
+    static std::vector<uint64_t> possible_minima(const std::vector<const FlankSketch*>& sketches, size_t bins) {
+        std::vector<uint64_t> best(bins, 0);
+        constexpr size_t tile = 1024;
+        #pragma omp taskloop grainsize(1) shared(best, sketches) if(sketches.size() >= 8)
+        for (size_t begin = 0; begin < bins; begin += tile) {
+            const size_t end = std::min(bins, begin + tile);
+            for (const auto* sketch : sketches)
+                for (size_t k = begin; k < end; ++k)
+                    best[k] = std::max(best[k], sketch->keys[k] + uint64_t(1));
+        }
+        // Adding one maps UINT64_MAX (no unique winner) to zero. The
+        // surviving keys are already in increasing order of hash range.
+        size_t kept = 0;
+        for (uint64_t key : best) if (key) best[kept++] = key - 1;
+        best.resize(kept);
+        return best;
+    }
+
+    // Constant bases contribute to the distance denominator only. Store them
+    // once as a count; pack the variable bases before the all-pairs loop.
+    void store_core(const std::vector<uint32_t>& members, std::vector<std::vector<uint64_t>>& rows,
+                    size_t words, bool distance_only) {
+        for (auto member : members) full_windows_[member] = uint32_t(words);
+        if (distance_only && members.size() >= 8) {
+            std::vector<const std::vector<uint64_t>*> views;
+            for (const auto& row : rows) views.push_back(&row);
+            const auto masks = variable_base_masks(views, words, 1);
+            struct Slice { size_t word, offset; uint64_t mask; unsigned bits; };
+            std::vector<Slice> slices;
+            size_t bits = 0;
+            for (size_t w = 0; w < words; ++w) if (masks[w]) {
+                const unsigned n = 2 * __builtin_popcountll(masks[w]);
+                slices.push_back({w, bits, masks[w], n});
+                bits += n;
+            }
+            const size_t packed_words = (bits + 63) / 64;
+            // Amortize both construction passes over the pairwise comparisons.
+            if (double(members.size() - 1) * (words - packed_words) > 4.0 * words) {
+                for (size_t j = 0; j < rows.size(); ++j) {
+                    auto& packed = bases_[members[j]];
+                    packed.assign(packed_words, 0);
+                    for (const auto& slice : slices) {
+                        const uint64_t value = gather_core_bases(rows[j][slice.word], slice.mask);
+                        const unsigned shift = slice.offset % 64;
+                        packed[slice.offset / 64] |= value << shift;
+                        if (shift + slice.bits > 64)
+                            packed[slice.offset / 64 + 1] |= value >> (64 - shift);
+                    }
+                    std::vector<uint64_t>().swap(rows[j]);
+                }
+                return;
+            }
+        }
+        for (size_t j = 0; j < rows.size(); ++j) {
+            if (rows[j].size() == words) bases_[members[j]] = std::move(rows[j]);
+            else bases_[members[j]].assign(rows[j].begin(), rows[j].begin() + words);
+        }
+    }
+
     // Returns the number of core columns of one component (0: no usable core).
     size_t component(const std::vector<uint32_t>& members, const std::vector<const FlankSketch*>& sketches,
                      const std::vector<SketchInfo>& inputs, unsigned arm, uint64_t seed, uint32_t budget,
-                     uint32_t minimum, std::vector<std::exception_ptr>& errors) {
+                     uint32_t minimum, bool from_fasta, bool distance_only, std::vector<std::exception_ptr>& errors) {
         static thread_local std::vector<uint8_t> seen;
         const size_t count = members.size(), batch = 128;
-        std::vector<uint64_t> keys = candidates(sketches);
+        std::vector<uint64_t> keys = from_fasta ? possible_minima(sketches, budget) : candidates(sketches);
         if (keys.size() < minimum) return 0;
         detail::FlankKeyIndex index;
         std::vector<std::vector<uint64_t>> rows(count);
@@ -150,7 +225,7 @@ class CoreFlanks {
             for (size_t j = 0; j < processed; ++j) compact(rows[j]);
         };
         try {
-            index.reset(keys, budget);
+            index.reset(keys, budget, from_fasta);
             recover(inputs[members[0]], arm, seed, index, rows[0], seen);
             std::vector<uint8_t> keep(keys.size());
             for (size_t k = 0; k < keep.size(); ++k) keep[k] = seen[k] == 1;
@@ -158,7 +233,7 @@ class CoreFlanks {
         } catch (...) { errors[members[0]] = std::current_exception(); return 0; }
         for (size_t begin = 1; begin < count && keys.size() >= minimum; begin += batch) {
             const size_t end = std::min(count, begin + batch);
-            index.reset(keys, budget);
+            index.reset(keys, budget, from_fasta);
             auto lost = std::make_unique<std::atomic<uint8_t>[]>(keys.size());
             for (size_t k = 0; k < keys.size(); ++k) lost[k].store(0, std::memory_order_relaxed);
             std::atomic<bool> failed{false};
@@ -177,8 +252,7 @@ class CoreFlanks {
         }
         if (keys.size() < minimum) return 0;
         const size_t columns = std::min<size_t>(keys.size(), budget);
-        for (size_t j = 0; j < count; ++j)
-            bases_[members[j]].assign(rows[j].begin(), rows[j].begin() + columns);
+        store_core(members, rows, columns, distance_only);
         return columns;
     }
 
@@ -210,7 +284,8 @@ class CoreFlanks {
     // without a usable core are handed back through `retained`.
     void run(const std::vector<FlankSketch>* source, std::vector<FlankSketch>* retained,
              const std::vector<SketchInfo>& inputs, const std::vector<uint32_t>& groups, unsigned arm,
-             uint64_t seed, uint32_t budget, uint32_t minimum, int threads) {
+             uint64_t seed, uint32_t budget, uint32_t minimum, int threads, bool distance_only) {
+        full_windows_.assign(inputs.size(), 0);
         bases_.assign(inputs.size(), {});
         usable_groups_ = 0;
         total_columns_ = 0;
@@ -238,7 +313,7 @@ class CoreFlanks {
             }
             size_t width = 0;
             if (!failed) {
-                try { width = component(members, sketches, inputs, arm, seed, budget, minimum, errors); }
+                try { width = component(members, sketches, inputs, arm, seed, budget, minimum, !source, distance_only, errors); }
                 catch (...) { errors[members[0]] = std::current_exception(); }
             }
             if (width) { usable.fetch_add(1); columns.fetch_add(width); }
@@ -265,23 +340,23 @@ public:
     void build(const std::vector<FlankSketch>& source, const std::vector<SketchInfo>& inputs,
                const std::vector<uint32_t>& groups, unsigned arm, uint64_t seed,
                uint32_t budget, uint32_t minimum, int threads) {
-        run(&source, nullptr, inputs, groups, arm, seed, budget, minimum, threads);
+        run(&source, nullptr, inputs, groups, arm, seed, budget, minimum, threads, false);
     }
     // Sketches every member of a component of two or more, builds the cores, and leaves in
     // `sketches` (one entry per input) only the sketches of components without a usable core.
     void build(std::vector<FlankSketch>& sketches, const std::vector<SketchInfo>& inputs,
                const std::vector<uint32_t>& groups, unsigned arm, uint64_t seed,
-               uint32_t budget, uint32_t minimum, int threads, bool make_sketches) {
-        if (!make_sketches) return build(sketches, inputs, groups, arm, seed, budget, minimum, threads);
+               uint32_t budget, uint32_t minimum, int threads, bool make_sketches, bool distance_only = false) {
+        if (!make_sketches) return run(&sketches, nullptr, inputs, groups, arm, seed, budget, minimum, threads, distance_only);
         sketches.assign(inputs.size(), {});
-        run(nullptr, &sketches, inputs, groups, arm, seed, budget, minimum, threads);
+        run(nullptr, &sketches, inputs, groups, arm, seed, budget, minimum, threads, distance_only);
     }
 
     FlankSketch::Counts compare(uint32_t a, uint32_t b) const {
         FlankSketch::Counts result;
         if (bases_.empty()) return result;
-        result.shared = bases_[a].size();
-        for (size_t k = 0; k < result.shared; ++k) {
+        result.shared = full_windows_[a];
+        for (size_t k = 0; k < bases_[a].size(); ++k) {
             const uint64_t x = bases_[a][k] ^ bases_[b][k];
             result.differences += __builtin_popcountll((x | (x >> 1)) & UINT64_C(0x5555555555555555));
         }
@@ -290,6 +365,14 @@ public:
     const std::vector<uint64_t>& row(uint32_t member) const { return bases_.at(member); }
     uint64_t groups() const { return usable_groups_; }
     uint64_t windows() const { return total_columns_; }
+    uint64_t full_bytes() const {
+        return sizeof(uint64_t) * std::accumulate(full_windows_.begin(), full_windows_.end(), uint64_t(0));
+    }
+    uint64_t stored_bytes() const {
+        uint64_t words = 0;
+        for (const auto& row : bases_) words += row.size();
+        return sizeof(uint64_t) * words;
+    }
 };
 
 }  // namespace rabbit_tree

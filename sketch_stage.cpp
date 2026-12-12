@@ -2,7 +2,6 @@
 
 #include "alignment_evidence.h"
 #include "backbone_selection.h"
-#include "group_alignment.h"
 #include "group_trees.h"
 #include "placement.h"
 #include "process.h"
@@ -39,6 +38,7 @@ void dnj(const std::string& program, const fs::path& matrix, const fs::path& tre
     command.output = log.string();
     try { run_command(command); }
     catch (const std::exception& error) { throw std::runtime_error(std::string("DNJ failed: ") + error.what()); }
+    fs::remove(log);
 }
 
 void check_leaves(const BackboneTree& tree, const std::vector<std::string>& labels) {
@@ -106,10 +106,10 @@ struct SketchStage::State {
     std::unique_ptr<SketchStore> store;
     Grouping grouping;
     std::vector<std::vector<uint32_t>> members;
+    std::vector<uint32_t> nearest;
     std::vector<uint32_t> representative;   // of every group
     std::vector<uint32_t> multi;            // groups with several members, largest first
     std::vector<BackboneTree> subtree;      // of multi
-    std::map<std::string, uint64_t> flank_evidence;
     bool grouped = false;
 
     void summary(const fs::path& directory, const char* stage, const char* distances, bool complete) const {
@@ -126,12 +126,6 @@ struct SketchStage::State {
                << ",\"complete_tree\":" << (complete ? "true" : "false") << ",\"pipeline_seconds\":"
                << std::chrono::duration<double>(Clock::now() - phases.start).count();
         phases.write(report);
-        if (!flank_evidence.empty()) {
-            report << ",\n  \"flank_evidence\":{";
-            bool first = true;
-            for (auto& item : flank_evidence) { report << (first ? "" : ",") << '"' << item.first << "\":" << item.second; first = false; }
-            report << "}";
-        }
         report << "\n}\n";
         report.close();
         if (!report) throw std::runtime_error("Cannot write run summary");
@@ -157,21 +151,19 @@ SketchStage::SketchStage(const Samples& samples, const SketchSettings& settings,
 
 SketchStage::~SketchStage() = default;
 
-const Grouping& SketchStage::groups(const std::function<bool(const Grouping&)>& announce) {
+const Grouping& SketchStage::partition() {
     State& s = *state_;
-    if (s.grouped) throw std::logic_error("The Sketch groups were already built");
+    if (s.grouping.groups) throw std::logic_error("The Sketch groups were already built");
     const auto& o = s.o;
     const auto& data = s.data;
     const uint32_t n = uint32_t(data.labels.size());
     s.phases.record("input_validation");
     s.store = std::make_unique<SketchStore>(o.bins, o.k, o.hash_seed);
     auto& store = s.store;
-    store->build(data.paths, data.labels, o.threads, true);
+    store->build(data.paths, data.labels, o.threads);
     s.phases.record("sketch_and_index");
     auto& components = s.grouping.component;
-    components = store->components(o.threshold, o.threads, "components", false);
-    store->release_index(o.threads);
-    s.phases.record("indexed_grouping_and_release");
+    components = store->components(o.threshold, o.threads);
     const uint32_t groups = *std::max_element(components.begin(), components.end()) + 1;
     const auto backbone = balanced_backbone(components, groups, o.selection_seed);
     if (backbone.size() != groups) throw std::runtime_error("Expected one representative per Sketch group");
@@ -201,14 +193,32 @@ const Grouping& SketchStage::groups(const std::function<bool(const Grouping&)>& 
     s.grouping.representatives = backbone;
     s.grouping.groups_with_subtrees = multi.size();
     for (auto g : multi) s.grouping.largest_group = std::max(s.grouping.largest_group, members[g].size());
-    // The caller may start on the representatives now.
-    const bool keep = announce ? announce(s.grouping) : false;
 
+    std::vector<uint32_t> needs_outgroup;
+    for (auto group : multi) if (members[group].size() > 2) needs_outgroup.push_back(group);
+    s.nearest = store->nearest_outgroups(representative, needs_outgroup, o.threads);
+    store->release_index(o.threads);
+    s.phases.record("indexed_grouping_and_release");
+    return s.grouping;
+}
+
+void SketchStage::build_subtrees(bool keep, int threads) {
+    State& s = *state_;
+    if (!s.grouping.groups || s.grouped) throw std::logic_error("Expected an unused Sketch partition");
+    s.phases.resume();
+    const auto& o = s.o;
+    const auto& data = s.data;
+    auto& store = s.store;
+    const auto& multi = s.multi;
+    const auto& members = s.members;
+    const auto& components = s.grouping.component;
+    const auto& representative = s.representative;
+    const auto& nearest = s.nearest;
+    const uint32_t groups = s.grouping.groups;
     auto& subtree = s.subtree;
     subtree.resize(multi.size());
-    std::vector<std::array<size_t, 3>> refinement(multi.size(), {0, 0, 0});  // core, variable and used columns
     if (!multi.empty()) {
-        store->build_flanks(components, o.threshold, o.threads, true);
+        store->build_flanks(components, o.threshold, threads);
         s.phases.record("flank_sketch");
     }
     fs::create_directories(s.output / "groups");
@@ -226,13 +236,7 @@ const Grouping& SketchStage::groups(const std::function<bool(const Grouping&)>& 
         std::vector<double> outside;
         if (m > 2 && groups > 1) {
             // Larger subtrees use an outgroup for rooting. A pair is rooted at its midpoint.
-            double best = std::numeric_limits<double>::infinity();
-            uint32_t nearest = representative[g];
-            for (uint32_t h = 0; h < groups; ++h) if (h != g) {
-                const double d = store->distance(representative[g], representative[h]);
-                if (d < best) { best = d; nearest = representative[h]; }
-            }
-            for (auto i : ids) outside.push_back(store->distance(nearest, i));
+            for (auto i : ids) outside.push_back(store->distance(nearest[g], i));
         }
         const fs::path stem = s.output / "groups" / ("g" + std::to_string(g));
         GroupDnj run_dnj = [&](const std::vector<std::string>& labels, const std::vector<double>& matrix) {
@@ -249,48 +253,22 @@ const Grouping& SketchStage::groups(const std::function<bool(const Grouping&)>& 
             dnj(o.dnj, stem.string() + ".phy", stem.string() + ".nwk", stem.string() + ".log", workers > 1 ? o.threads : 1);
             auto tree = BackboneTree::read(stem.string() + ".nwk");
             check_leaves(tree, labels);
-            for (const char* ext : {".phy", ".nwk", ".log"}) fs::remove(stem.string() + ext);
+            for (const char* ext : {".phy", ".nwk"}) fs::remove(stem.string() + ext);
             return tree;
         };
         subtree[k] = group_tree(names, lower, outside, run_dnj);
-        if (o.group_alignments && m >= 4 && store->core_row(ids[0]) && !store->core_row(ids[0])->empty()) {
-            std::vector<const std::vector<uint64_t>*> rows;
-            for (auto i : ids) rows.push_back(store->core_row(i));
-            const auto alignment = variable_columns(rows, std::max<size_t>(2000, 24000000 / m), workers);
-            refinement[k] = {alignment.columns, alignment.variable, alignment.rows[0].size()};
-            std::ofstream out(stem.string() + ".fna");
-            for (size_t a = 0; a < m; ++a) out << '>' << names[a] << '\n' << alignment.rows[a] << '\n';
-            out.close();
-            if (!out) throw std::runtime_error("Cannot write group alignment");
-            if (!outside.empty()) {
-                std::ofstream distances(stem.string() + ".outside");
-                distances << std::setprecision(17);
-                for (size_t a = 0; a < m; ++a) distances << names[a] << '\t' << outside[a] << '\n';
-                distances.close();
-                if (!distances) throw std::runtime_error("Cannot write outside distances");
-            }
-        }
     };
     std::vector<std::exception_ptr> errors(multi.size());
     size_t large = 0;
     while (large < multi.size() && members[multi[large]].size() > kLarge) ++large;
-    for (size_t k = 0; k < large; ++k) build(k, o.threads);
-    #pragma omp parallel for num_threads(o.threads) schedule(dynamic, 1)
+    for (size_t k = 0; k < large; ++k) build(k, threads);
+    #pragma omp parallel for num_threads(threads) schedule(dynamic, 1)
     for (long k = long(large); k < long(multi.size()); ++k) {
         try { build(size_t(k), 1); } catch (...) { errors[size_t(k)] = std::current_exception(); }
     }
     for (const auto& error : errors) if (error) std::rethrow_exception(error);
+    fs::remove(s.output / "groups");
     s.phases.record("group_subtrees");
-    if (o.group_alignments) {
-        std::ofstream table(s.output / "group_refine.tsv");
-        table << "group\trepresentative\tmembers\tcore_columns\tvariable_columns\tused_columns\n";
-        for (size_t k = 0; k < multi.size(); ++k)
-            if (refinement[k][2])
-                table << multi[k] << '\t' << data.labels[representative[multi[k]]] << '\t' << members[multi[k]].size() << '\t'
-                      << refinement[k][0] << '\t' << refinement[k][1] << '\t' << refinement[k][2] << '\n';
-        table.close();
-        if (!table) throw std::runtime_error("Cannot write group refinement table");
-    }
     {
         std::ofstream file(s.output / "group_trees.tsv");
         file << "representative\tsize\tnewick\n";
@@ -301,7 +279,6 @@ const Grouping& SketchStage::groups(const std::function<bool(const Grouping&)>& 
     }
     // One Sketch group: its subtree is the whole tree.
     if (groups == 1) s.write_tree(subtree.at(0), s.output);
-    s.flank_evidence = store->flank_stats();
     if (!keep || groups == 1) {
         store.reset();
         if (groups != 1) { subtree.clear(); subtree.shrink_to_fit(); }
@@ -309,7 +286,6 @@ const Grouping& SketchStage::groups(const std::function<bool(const Grouping&)>& 
     s.phases.record("validation_and_output");
     s.summary(s.output, "groups", "sketch", groups == 1);
     s.grouped = true;
-    return s.grouping;
 }
 
 std::string SketchStage::tree(const std::string& directory) {
@@ -332,19 +308,18 @@ std::string SketchStage::tree(const std::string& directory) {
     for (size_t k = 0; k < s.multi.size(); ++k)
         graft(tree, tree.tips.at(s.data.labels[s.representative[s.multi[k]]]), s.subtree[k]);
     s.write_tree(tree, out);
-    s.flank_evidence = s.store->flank_stats();
     s.store.reset();
     s.phases.record("tree_validation_and_output");
     s.summary(out, "all", "sketch", true);
     return (out / "tree.nwk").string();
 }
 
-std::string evidence_backbone(const std::vector<std::string>& taxa, const std::string& alignment, bool protein,
+std::string evidence_backbone(const std::vector<std::string>& taxa, const std::string& alignment,
                               const std::string& program, const std::string& directory, int threads) {
     const auto start = Clock::now();
     const fs::path out(directory);
     if (!fs::create_directories(out)) throw std::runtime_error("Output directory already exists");
-    const auto evidence = AlignmentEvidence::read(alignment, taxa, protein);
+    const auto evidence = AlignmentEvidence::read(alignment, taxa);
     std::vector<uint32_t> rows(taxa.size());
     std::iota(rows.begin(), rows.end(), 0u);
     const auto matrix = out / "distances.phy";
@@ -356,7 +331,7 @@ std::string evidence_backbone(const std::vector<std::string>& taxa, const std::s
     std::ofstream report(out / "summary.json");
     report << std::setprecision(12) << "{\n  \"state\":\"complete\",\"stage\":\"backbone\",\"threads\":" << threads
            << ",\"backbone\":" << taxa.size() << ",\"columns\":" << evidence.columns()
-           << ",\"tree_distances\":\"" << (protein ? "protein" : "dna") << "_alignment_p_distance\""
+           << ",\"tree_distances\":\"" << "protein_alignment_p_distance\""
            << ",\"pipeline_seconds\":" << total
            << ",\n  \"phases_seconds\":{\"backbone_distances_and_phylip\":" << distances << ",\"dnj\":" << total - distances << "}\n}\n";
     report.close();

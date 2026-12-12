@@ -277,34 +277,28 @@ inline LibraryPhases library_phases(const std::string& library) {
     return out;
 }
 
-// The columns of reliable first and second codon positions, in upper case.
-// Accepted columns are filtered; no uncertain phase is assigned and no
-// missing base filled in. `mask` receives which columns were kept.
-inline std::vector<std::string> select_codon_columns(const std::vector<std::string>& sequences, const std::vector<uint8_t>& phase,
-                                                     std::vector<uint8_t>& mask) {
+// Mark reliable first and second codon positions for translation.
+inline size_t codon_mask_for_rows(const std::vector<std::string>& sequences,
+                                  const std::vector<uint8_t>& phase, std::vector<uint8_t>& mask) {
     if (sequences.empty() || std::any_of(phase.begin(), phase.end(), [](uint8_t p) { return p > 3; }))
         throw std::invalid_argument("Nonempty sequence rows and valid phase vector required");
     mask.assign(phase.size(), 0);
     size_t kept = 0;
     for (size_t j = 0; j < phase.size(); ++j) { mask[j] = phase[j] == 1 || phase[j] == 2; kept += mask[j]; }
     if (!kept) throw std::invalid_argument("Profile/sequence width mismatch or empty selected columns");
-    std::vector<std::string> selected(sequences.size());
     for (size_t i = 0; i < sequences.size(); ++i) {
         const auto& row = sequences[i];
         if (row.size() != phase.size() || std::any_of(row.begin(), row.end(), [](char c) { return static_cast<unsigned char>(c) > 127; }))
             throw std::invalid_argument("Profile/sequence width mismatch or empty selected columns");
-        auto& out = selected[i];
-        out.reserve(kept);
         bool evidence = false;
         for (size_t j = 0; j < row.size(); ++j) {
             if (!mask[j]) continue;
             const char c = char(std::toupper(static_cast<unsigned char>(row[j])));
             evidence = evidence || c == 'A' || c == 'C' || c == 'G' || c == 'T';
-            out.push_back(c);
         }
         if (!evidence) throw std::invalid_argument("Phase selection leaves a sample without DNA evidence; refusing to drop it");
     }
-    return selected;
+    return kept;
 }
 
 struct Translation { size_t taxa = 0, codons = 0; double missing_fraction = 0; };

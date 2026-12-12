@@ -1,5 +1,6 @@
 #include "bindash_components.h"
 #include "bindash_index.h"
+#include "phmap.h"
 #include <algorithm>
 #include <atomic>
 #include <exception>
@@ -63,7 +64,6 @@ struct Worker {
     std::vector<uint32_t> marks, counts, touched;
     std::vector<Posting> order;
     uint32_t epoch = 0;
-    ComponentStats stats;
     explicit Worker(size_t n, uint32_t bins) : marks(n), counts(n) { order.reserve(bins); }
     void begin() {
         if (++epoch == 0) { std::fill(marks.begin(), marks.end(), 0); epoch = 1; }
@@ -95,10 +95,8 @@ public:
         const auto found = std::lower_bound(begin, end, value);
         if (found == end || *found != value) return {};
         const size_t position = found - view.values;
-        return {view.ids + view.offsets[position], view.offsets[position + 1] - view.offsets[position],
-                view.key_offset + position, view.offsets[position]};
+        return {view.ids + view.offsets[position], view.offsets[position + 1] - view.offsets[position]};
     }
-    size_t bytes() const { return starts_.size() * sizeof(uint32_t); }
 };
 
 // Equality on a subset of bits is an UPPER BOUND on full 16-bit equality.
@@ -129,19 +127,15 @@ public:
         return Sketch::BinDash::countSameBits(packed_.data() + size_t(a) * stride,
             packed_.data() + size_t(b) * stride, groups_, bits_) < required;
     }
-    uint32_t bits() const { return bits_; }
-    size_t bytes() const { return packed_.size() * sizeof(uint64_t); }
 };
 
-bool withinThreshold(const Data& data, uint32_t a, uint32_t b, uint32_t required,
-                     ComponentStats& stats) {
+bool withinThreshold(const Data& data, uint32_t a, uint32_t b, uint32_t required) {
     const uint64_t *lhs = data.signatures(a), *rhs = data.signatures(b);
     uint32_t matched = 0, groups = data.bins / 64;
     for (uint32_t begin = 0; begin < groups; begin += 8) {
         const uint32_t size = std::min(uint32_t(8), groups - begin);
         matched += uint32_t(Sketch::BinDash::countSameBits(
             lhs + size_t(begin) * data.bits, rhs + size_t(begin) * data.bits, size, data.bits));
-        stats.packed_groups += size;
         if (matched >= required) return true;
         if (matched + (groups - begin - size) * 64 < required) return false;
     }
@@ -150,21 +144,18 @@ bool withinThreshold(const Data& data, uint32_t a, uint32_t b, uint32_t required
 }
 
 std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
-                                        double cutoff, ComponentStats* output, bool profile, bool accelerate) {
+                                          double cutoff) {
     if (threads <= 0) throw std::invalid_argument("BinDash components requires positive threads");
     const auto& data = prepared.data;
     const auto& index = prepared.index;
     const uint32_t required = data.minimumCommon(cutoff); // exact native LUT boundary
     const size_t n = data.size();
     if (n > size_t(std::numeric_limits<int>::max())) throw std::invalid_argument("Too many BinDash vertices");
-    ComponentStats total;
     if (!n || !required) {
-        if (output) *output = total;
         return std::vector<uint32_t>(n, 0); // cutoff=1 makes the whole graph complete
     }
     data.row(0); // validate cached values before entering OpenMP
     ConcurrentComponents components(n);
-    const double duplicate_start = omp_get_wtime();
     phmap::flat_hash_map<uint64_t, uint32_t> heads;
     heads.reserve(n);
     std::vector<uint32_t> next(n, UINT32_MAX), unique;
@@ -177,7 +168,7 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
         if (found != heads.end())
             for (uint32_t other = found->second; other != UINT32_MAX; other = next[other])
                 if (std::equal(packed, packed + data.packedWords(), data.signatures(other))) { duplicate = other; break; }
-        if (duplicate != UINT32_MAX) total.unions += components.join(id, duplicate);
+        if (duplicate != UINT32_MAX) components.join(id, duplicate);
         else {
             unique.push_back(id); active[id] = 1;
             if (found == heads.end()) heads.emplace(hash, id);
@@ -185,39 +176,25 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
         }
     }
     heads.clear(); heads.rehash(0); std::vector<uint32_t>().swap(next);
-    total.unique = unique.size();
-    total.duplicate_seconds = omp_get_wtime() - duplicate_start;
     // At this threshold, full signature equality is the only accepted edge.
     if (required == data.bins || unique.size() <= 1) {
-        if (output) *output = total;
         return components.labels(n);
     }
     threads = std::min(threads, int(unique.size()));
-    const double accelerator_start = omp_get_wtime();
-    std::unique_ptr<RadixLookup> radix;
-    std::unique_ptr<BitUpperBound> coarse;
-    if (accelerate) {
-        radix.reset(new RadixLookup(index, data.bins, threads));
-        coarse.reset(new BitUpperBound(data, required, threads));
-        total.coarse_bits = coarse->bits();
-        total.accelerator_bytes = radix->bytes() + coarse->bytes();
-    }
-    total.accelerator_seconds = omp_get_wtime() - accelerator_start;
+    const RadixLookup radix(index, data.bins, threads);
+    const BitUpperBound coarse(data, required, threads);
     auto numa = rabbit_numa::mode() == rabbit_numa::Mode::Off ? nullptr : prepared.numa;
     // Share immutable view metadata across workers; do not allocate bins*40
     // bytes per thread. Optional NUMA copies need only one view set per node.
     std::vector<std::vector<Index::BinView>> view_sets;
-    if (radix) {
-        view_sets.resize(1 + (numa ? numa->nodes.size() : 0));
-        for (size_t v = 0; v < view_sets.size(); ++v) {
-            const auto& source = v ? *numa->index[v - 1] : index;
-            view_sets[v].reserve(data.bins);
-            for (uint32_t bin = 0; bin < data.bins; ++bin) view_sets[v].push_back(source.binView(bin));
-        }
+    view_sets.resize(1 + (numa ? numa->nodes.size() : 0));
+    for (size_t v = 0; v < view_sets.size(); ++v) {
+        const auto& source = v ? *numa->index[v - 1] : index;
+        view_sets[v].reserve(data.bins);
+        for (uint32_t bin = 0; bin < data.bins; ++bin) view_sets[v].push_back(source.binView(bin));
     }
     std::vector<std::unique_ptr<Worker>> workers(threads);
     std::vector<std::exception_ptr> errors(threads);
-    const double search_start = omp_get_wtime();
     #pragma omp parallel num_threads(threads)
     {
         const int tid = omp_get_thread_num();
@@ -227,8 +204,7 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
         catch (...) {} // optional locality must not affect correctness
         rabbit_numa::Affinity pin(placement ? &numa->nodes[slot] : nullptr);
         const auto& local_data = numa && pin.bound() ? *numa->data[slot] : data;
-        const auto& local_index = numa && pin.bound() ? *numa->index[slot] : index;
-        const auto* views = radix ? &view_sets[numa && pin.bound() ? slot + 1 : 0] : nullptr;
+        const auto& views = view_sets[numa && pin.bound() ? slot + 1 : 0];
         try {
             workers[tid].reset(new Worker(n, data.bins));
         }
@@ -239,23 +215,17 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
             try {
                 const uint32_t query = unique[qi];
                 auto& w = *workers[tid]; w.begin();
-                auto& stats = w.stats;
-                const double lookup_start = omp_get_wtime();
                 uint64_t postings = 0;
                 const auto* row = local_data.row(query);
                 for (uint32_t bin = 0; bin < data.bins; ++bin) {
-                    auto posting = radix ? radix->lookup((*views)[bin], bin, row[bin]) : local_index.lookup(bin, row[bin]);
+                    auto posting = radix.lookup(views[bin], bin, row[bin]);
                     if (!posting.size) continue;
                     posting.size = std::lower_bound(posting.data, posting.data + posting.size, query) - posting.data;
                     if (posting.size) { w.order.push_back(posting); postings += posting.size; }
                 }
-                stats.lookup_worker_seconds += omp_get_wtime() - lookup_start;
                 if (w.order.size() < required) continue;
                 if (postings <= data.bins) {
-                    const double scan_start = omp_get_wtime();
-                    ++stats.counted_queries;
                     for (const auto& posting : w.order) {
-                        stats.posting_visits += posting.size;
                         for (size_t j = 0; j < posting.size; ++j) {
                             const uint32_t target = posting.data[j];
                             if (!active[target]) continue;
@@ -266,60 +236,28 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
                         }
                     }
                     for (uint32_t target : w.touched) if (w.counts[target] >= required) {
-                        ++stats.verified_edges;
-                        stats.unions += components.join(query, target);
+                        components.join(query, target);
                     }
-                    stats.scan_worker_seconds += omp_get_wtime() - scan_start;
                 } else {
-                    const double order_start = omp_get_wtime();
                     std::sort(w.order.begin(), w.order.end(), [](const Posting& a, const Posting& b) { return a.size < b.size; });
-                    stats.order_worker_seconds += omp_get_wtime() - order_start;
-                    const double scan_start = omp_get_wtime();
                     // A previously unseen target can match at most the suffix
                     // bins. Once fewer than required remain, it cannot qualify.
                     const size_t prefix = w.order.size() - required + 1;
                     for (size_t p = 0; p < prefix; ++p) {
                         const auto posting = w.order[p];
-                        stats.posting_visits += posting.size;
                         for (size_t j = 0; j < posting.size; ++j) {
                             const uint32_t target = posting.data[j];
                             if (!active[target] || w.marks[target] == w.epoch) continue;
-                            w.marks[target] = w.epoch; ++stats.candidates;
-                            if (components.same(query, target)) { ++stats.connected_skips; continue; }
-                            const double verify_start = profile ? omp_get_wtime() : 0;
-                            bool accepted = false;
-                            if (coarse && coarse->rejects(query, target, required)) ++stats.coarse_rejections;
-                            else {
-                                ++stats.comparisons;
-                                accepted = withinThreshold(local_data, query, target, required, stats);
-                            }
-                            if (profile) stats.verification_worker_seconds += omp_get_wtime() - verify_start;
-                            if (accepted) { ++stats.verified_edges; stats.unions += components.join(query, target); }
+                            w.marks[target] = w.epoch;
+                            if (components.same(query, target) || coarse.rejects(query, target, required)) continue;
+                            if (withinThreshold(local_data, query, target, required)) components.join(query, target);
                         }
                     }
-                    stats.scan_worker_seconds += omp_get_wtime() - scan_start;
                 }
             } catch (...) { errors[tid] = std::current_exception(); }
         }
     }
     for (auto e : errors) if (e) std::rethrow_exception(e);
-    total.search_seconds = omp_get_wtime() - search_start;
-    for (const auto& w : workers) if (w) {
-        const auto& s = w->stats;
-        total.posting_visits += s.posting_visits; total.candidates += s.candidates;
-        total.connected_skips += s.connected_skips; total.comparisons += s.comparisons;
-        total.verified_edges += s.verified_edges; total.unions += s.unions;
-        total.counted_queries += s.counted_queries; total.packed_groups += s.packed_groups;
-        total.coarse_rejections += s.coarse_rejections;
-        total.lookup_worker_seconds += s.lookup_worker_seconds;
-        total.order_worker_seconds += s.order_worker_seconds;
-        total.scan_worker_seconds += s.scan_worker_seconds;
-        total.verification_worker_seconds += s.verification_worker_seconds;
-    }
-    const double end_start = omp_get_wtime();
-    auto result = components.labels(n);
-    total.canonicalize_seconds = omp_get_wtime() - end_start;
-    if (output) *output = total;
-    return result;
+    return components.labels(n);
 }
 }

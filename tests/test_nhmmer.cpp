@@ -66,7 +66,7 @@ int main(int argc, char** argv) {
                 }
             }
             const auto original = dir + "/external", embedded = dir + "/cpp";
-            run({reference, "--cpu", "0", "--seed", "42", "--dna", "--tformat", "fasta",
+            run({reference, "--seed", "42", "--dna", "--tformat", "fasta",
                  "-Z", "10", "-E", "1e-7", "--incE", "1e-7", "--notextw",
                  "--tblout", original + ".tbl", "-o", original + ".out", profile, fasta});
             run({"./rabbittree", "--nhmmer-batch", profile, fasta, embedded + ".tbl", embedded + ".out"});
@@ -74,8 +74,6 @@ int main(int argc, char** argv) {
             if (with_hits ? expect.size() < 4 : !expect.empty()) throw std::runtime_error("Unexpected fixture hit count");
             if (expect != hit_rows(embedded + ".tbl") || annotations(original + ".out") != annotations(embedded + ".out"))
                 throw std::runtime_error("Hit table or alignment differs from nhmmer");
-            run({"./rabbittree", "--nhmmer-batch", profile, fasta, embedded + ".noali.tbl", "-"});
-            if (expect != hit_rows(embedded + ".noali.tbl")) throw std::runtime_error("Table-only search differs");
         }
         std::cout << "nhmmer 3.4 hit rows and posterior alignments agree\n";
     } catch (const std::exception& e) {

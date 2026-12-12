@@ -22,23 +22,11 @@
 #include <thread>
 #include <unordered_map>
 #include <vector>
-#include <chrono>
 
 namespace rabbit_tree { namespace marker {
 
-// Where a hit was found.
-enum class Source : uint8_t { seed_window, sensitive_seed_window, full_search_fallback };
-inline const char* source_name(Source source) {
-    switch (source) {
-        case Source::seed_window: return "seed_window";
-        case Source::sensitive_seed_window: return "sensitive_seed_window";
-        default: return "full_search_fallback";
-    }
-}
-
 // A profile hit in a contig. Target coordinates are half open on the forward
-// strand; profile columns are half open too. The two alignment strings, when
-// the search kept them, hold one character per profile column of the hit.
+// strand. Confident bases occupy their original profile match columns.
 struct Hit {
     uint32_t gene = 0;                 // index of the marker in library order
     std::string contig;
@@ -49,9 +37,8 @@ struct Hit {
     long target_length = 0;
     double evalue = 0, score = 0, bias = 0;
     long envelope_from = 0, envelope_to = 0;
-    Source source = Source::seed_window;
     bool full = false;                 // as a call: accepted as a complete marker
-    std::string aligned, confident;
+    std::string confident;
 };
 
 namespace detail {
@@ -152,33 +139,27 @@ inline std::vector<Hit> select_hits(const std::vector<Hit>& hits) {
 // Markers verified only in part: the acceptance rules of complete markers
 // except the coverage cutoff. Several nonredundant segments are left
 // unresolved; this is conservative and does not assert that every such
-// segment is a copy. `skipped` receives why a marker with significant hits
-// was not called.
-inline std::vector<Hit> partial_hits(const std::vector<Hit>& hits, const std::vector<Hit>& accepted, std::map<uint32_t, std::string>* skipped = nullptr) {
+// segment is a copy.
+inline std::vector<Hit> partial_hits(const std::vector<Hit>& hits, const std::vector<Hit>& accepted) {
     std::set<uint32_t> taken;
     for (const auto& h : accepted) taken.insert(h.gene);
     std::map<uint32_t, std::vector<const Hit*>> grouped;
     for (const auto& h : hits) if (!taken.count(h.gene) && h.evalue <= 1e-7) grouped[h.gene].push_back(&h);
     std::map<uint32_t, const Hit*> chosen;
-    std::map<uint32_t, std::string> reasons;
     for (auto& item : grouped) {
         auto& rows = item.second;
-        if (std::any_of(rows.begin(), rows.end(), [](const Hit* h) { return h->coverage >= .70; })) { reasons[item.first] = "not_a_coverage_only_rejection"; continue; }
+        if (std::any_of(rows.begin(), rows.end(), [](const Hit* h) { return h->coverage >= .70; })) continue;
         detail::by_score(rows);
         const auto loci = detail::loci(rows);
-        if (loci.size() != 1) reasons[item.first] = "multiple_segments_unresolved";
-        else if (std::any_of(accepted.begin(), accepted.end(), [&](const Hit& old) { return detail::overlap(*loci[0], old) > 20; })) reasons[item.first] = "existing_marker_overlap";
-        else chosen[item.first] = loci[0];
+        if (loci.size() != 1) continue;
+        if (std::any_of(accepted.begin(), accepted.end(), [&](const Hit& old) { return detail::overlap(*loci[0], old) > 20; })) continue;
+        chosen[item.first] = loci[0];
     }
     std::set<uint32_t> conflicts;
     for (const auto& a : chosen) for (const auto& b : chosen)
         if (a.first != b.first && detail::overlap(*a.second, *b.second) > 20) { conflicts.insert(a.first); conflicts.insert(b.first); }
     std::vector<Hit> out;
-    for (const auto& item : chosen) {
-        if (conflicts.count(item.first)) reasons[item.first] = "partial_marker_overlap";
-        else out.push_back(*item.second);
-    }
-    if (skipped) *skipped = std::move(reasons);
+    for (const auto& item : chosen) if (!conflicts.count(item.first)) out.push_back(*item.second);
     return out;
 }
 
@@ -201,8 +182,6 @@ inline int64_t search_cells(int64_t width, int64_t longest) { return width * std
 // Upper estimate of one nhmmer process; measured peaks stay below it
 // (rpoB, 3728 columns: 0.38 GiB against 0.47).
 inline int64_t search_memory(int64_t width, int64_t longest) { return (int64_t(64) << 20) + 8 * search_cells(width, longest); }
-// Upper estimate of one hmmalign process (rpoB: 0.34 GiB against 0.4).
-inline int64_t align_memory(int64_t width, int64_t longest) { return (int64_t(64) << 20) + 24 * width * longest; }
 // Estimated nhmmer work, in profile columns x scanned bases. Every base
 // passes the ungapped filter. A real locus is then aligned in full, which
 // costs about as much as filtering 75 profile lengths; an assembly is
@@ -247,7 +226,7 @@ public:
         capacity_ = free_ = int64_t(gib * 1073741824.0);
     }
     int64_t capacity() const { return capacity_; }
-    // work(job, seconds until its start) for every job 0..estimates.size()-1,
+    // work(job) for every job 0..estimates.size()-1,
     // on at most `threads` threads.
     //
     // Jobs start in the given order, except that a job whose estimate does
@@ -265,7 +244,6 @@ public:
         std::vector<size_t> waiting(n);
         for (size_t j = 0; j < n; ++j) waiting[j] = j;
         std::exception_ptr failure;
-        const auto begin = std::chrono::steady_clock::now();
         auto worker = [&] {
             for (;;) {
                 size_t j;
@@ -280,7 +258,7 @@ public:
                     free_ -= amounts[j];
                 }
                 std::exception_ptr error;
-                try { work(j, std::chrono::duration<double>(std::chrono::steady_clock::now() - begin).count()); }
+                try { work(j); }
                 catch (...) { error = std::current_exception(); }
                 {
                     std::lock_guard<std::mutex> lock(mutex_);
@@ -297,38 +275,5 @@ public:
         if (failure) std::rethrow_exception(failure);
     }
 };
-
-// The alignment hmmalign wrote: sequences and posterior codes by name, and
-// the line that marks the profile columns.
-struct Stockholm { std::map<std::string, std::string> sequences, posterior; std::string rf; };
-inline Stockholm read_stockholm(const std::string& path) {
-    std::ifstream input(path);
-    if (!input) throw std::runtime_error("Cannot open " + path);
-    Stockholm out;
-    bool complete = false;
-    for (std::string line; std::getline(input, line);) {
-        std::vector<std::string> f;
-        std::istringstream stream(line);
-        for (std::string word; stream >> word;) f.push_back(word);
-        if (f.empty()) continue;
-        if (f[0] == "//") { complete = true; break; }
-        if (f.size() >= 2 && f[0] == "#=GC" && f[1] == "RF") {
-            if (f.size() < 3) throw std::runtime_error("Malformed Stockholm annotation row");
-            out.rf += f[2];
-        } else if (f[0] == "#=GR") {
-            if (f.size() < 3) throw std::runtime_error("Malformed Stockholm annotation row");
-            if (f[2] == "PP") { if (f.size() < 4) throw std::runtime_error("Malformed Stockholm annotation row"); out.posterior[f[1]] += f[3]; }
-        } else if (f[0][0] != '#') {
-            if (f.size() != 2) throw std::runtime_error("Malformed Stockholm sequence row");
-            out.sequences[f[0]] += f[1];
-        }
-    }
-    bool same = complete && !out.rf.empty() && out.sequences.size() == out.posterior.size();
-    for (const auto& item : out.sequences) same = same && out.posterior.count(item.first);
-    if (!same) throw std::runtime_error("Missing sequence-level alignment evidence");
-    for (const auto& item : out.sequences) if (item.second.size() != out.rf.size()) throw std::runtime_error("Inconsistent Stockholm coordinate lengths");
-    for (const auto& item : out.posterior) if (item.second.size() != out.rf.size()) throw std::runtime_error("Inconsistent Stockholm coordinate lengths");
-    return out;
-}
 
 }}  // namespace rabbit_tree::marker

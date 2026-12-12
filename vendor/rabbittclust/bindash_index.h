@@ -1,11 +1,12 @@
 #ifndef RABBIT_BINDASH_INDEX_H
 #define RABBIT_BINDASH_INDEX_H
 
-#include "SketchInfo.h"
+#include "BinDash.h"
 #include "numa_locality.h"
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <utility>
 #include <memory>
 #include <vector>
 
@@ -22,17 +23,12 @@ public:
     uint32_t bins = 0, bits = 16;
     int k = 19;
     uint64_t seed = 42;
-    explicit Data(const std::vector<SketchInfo>& sketches, int threads = 1,
-                  bool cache_values = true);
-    size_t size() const { return original_ids_.size(); }
+    size_t size() const { return size_; }
     const uint16_t* row(uint32_t id) const;
-    void decode(uint32_t id, uint16_t* destination) const;
     const uint64_t* signatures(uint32_t id) const;
+    rabbit_numa::Vector<uint64_t> takeSignatures() && { return std::move(packed_); }
     size_t packedWords() const { return size_t(bins / 64) * bits; }
-    void validateInput(const std::vector<SketchInfo>& input) const;
     uint32_t common(uint32_t a, uint32_t b) const;
-    // Exact count, or UINT32_MAX only when remaining bins cannot reach limit.
-    uint32_t commonBounded(uint32_t a, uint32_t b, double limit) const;
     double distance(uint32_t matches) const { return distances_.at(matches); }
     // Native RabbitTClust acceptance is distance <= threshold, not strict <.
     // bins+1 means no possible match. Boundary decisions use the exact LUT,
@@ -43,9 +39,9 @@ public:
 private:
     friend class Builder;
     friend struct Prepared;
-    Data(const std::vector<SketchInfo>& input, uint32_t bins, int k, uint64_t seed);
+    Data(size_t n, uint32_t bins, int k, uint64_t seed);
     void initializeDistances();
-    std::vector<int> original_ids_;
+    size_t size_ = 0;
     rabbit_numa::Vector<uint16_t> values_;
     rabbit_numa::Vector<uint64_t> packed_;
     std::vector<double> distances_;
@@ -54,8 +50,6 @@ private:
 struct Posting {
     const uint32_t* data = nullptr;
     size_t size = 0;
-    size_t key_id = std::numeric_limits<size_t>::max();
-    size_t bin_offset = 0;
 };
 
 // Sparse per-bin CSR: sorted 16-bit values, offsets and contiguous IDs. Build
@@ -63,21 +57,16 @@ struct Posting {
 // No N*N distance matrix or dense bins*65536 persistent lookup table.
 class Index {
 public:
-    // Immutable CSR view for optional query accelerators. Pointers remain valid
+    // Immutable CSR view for radix lookup. Pointers remain valid
     // for the Index's lifetime; callers cannot mutate or reorder its postings.
     struct BinView {
         const uint16_t* values;
         const size_t* offsets;
         const uint32_t* ids;
-        size_t keys, key_offset;
+        size_t keys;
     };
-    static constexpr size_t missingKey = std::numeric_limits<size_t>::max();
-    Index(const Data& data, int threads);
-    Index(const Data& data, const std::vector<uint32_t>& ids, int threads);
     Posting lookup(uint32_t bin, uint16_t value) const;
-    size_t keyId(uint32_t bin, uint16_t value) const;
     BinView binView(uint32_t bin) const;
-    size_t postings() const { return postings_; }
     size_t keys() const { return keys_; }
     size_t bytes() const;
     Index(const Index& source, int node);
@@ -89,13 +78,11 @@ private:
         rabbit_numa::Vector<uint16_t> values;
         rabbit_numa::Vector<size_t> offsets;
         rabbit_numa::Vector<uint32_t> ids;
-        size_t key_offset = 0;
         explicit Bin(int node = -1) : values(rabbit_numa::Allocator<uint16_t>(node)),
             offsets(rabbit_numa::Allocator<size_t>(node)), ids(rabbit_numa::Allocator<uint32_t>(node)) {}
     };
     std::vector<Bin> bins_;
-    size_t postings_ = 0, keys_ = 0;
-    void build(const Data& data, std::vector<uint32_t> ids, int threads);
+    size_t keys_ = 0;
 };
 
 struct NumaReplicas {
@@ -105,17 +92,16 @@ struct NumaReplicas {
     static std::shared_ptr<const NumaReplicas> create(const Data&, const Index&, int threads);
 };
 
-// Produced as sketches are finalized, before their final length/ID sort.
-// finish() only remaps and compacts the already emitted postings; the decoded
-// cache is populated from those postings, never by rereading all sketches.
+// Each posting uses the immutable input ordinal. Shards are compacted into
+// sorted per-bin lists once all workers have finished.
 struct Prepared {
     Data data;
     Index index;
     std::shared_ptr<const NumaReplicas> numa;
 private:
     friend class Builder;
-    Prepared(const std::vector<SketchInfo>& sketches, uint32_t bins, int k, uint64_t seed)
-        : data(sketches, bins, k, seed), index() {}
+    Prepared(size_t n, uint32_t bins, int k, uint64_t seed)
+        : data(n, bins, k, seed), index() {}
 };
 
 class Builder {
@@ -124,31 +110,16 @@ public:
     ~Builder();
     Builder(const Builder&) = delete;
     Builder& operator=(const Builder&) = delete;
-    // Concurrent calls use independent per-worker shards. original_id must
-    // equal SketchInfo::id in finish()'s final sorted input.
-    void append(const Sketch::BinDash& sketch, uint32_t original_id);
     // One reusable construction object per OS worker, not one per genome.
     // Only the caller's current task may use it; start before reading a genome.
     Sketch::BinDash& scratch(int k, uint64_t seed = 42);
     // Consume the scratch directly into posting shards and flat packed rows.
-    // Final SketchInfo records contain metadata only (binDash == nullptr).
     void finishSketch(Sketch::BinDash& sketch, uint32_t original_id);
-    // Call only after all append workers have joined. Each ID occurs once.
-    std::unique_ptr<Prepared> finish(const std::vector<SketchInfo>& finalsorted,
-                                     int threads);
+    // Every input ordinal in [0, n) must have been produced exactly once.
+    std::unique_ptr<Prepared> finish(size_t n, int threads);
 private:
     struct Impl;
     std::unique_ptr<Impl> impl_;
-    void appendImpl(const Sketch::BinDash& sketch, uint32_t original_id,
-                    Sketch::BinDash* consume);
-};
-
-struct Scratch {
-    std::vector<uint32_t> counts, marks, touched;
-    uint32_t epoch = 0;
-    explicit Scratch(size_t n) : counts(n), marks(n) {}
-    void begin();
-    void add(uint32_t id);
 };
 } // namespace rabbit_bindash
 #endif

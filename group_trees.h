@@ -88,29 +88,4 @@ inline BackboneTree group_tree(const std::vector<std::string>& names, const std:
     return rerooted(tree, where.child, where.distal);
 }
 
-// Group subtrees are rooted: an unrooted refined tree in `path` is rooted by
-// least-squares placement of the nearest outside lineage, exactly as the
-// group's DNJ tree was. `outside_file` lists `name<TAB>distance` for every leaf.
-inline void root_by_outside(const std::string& path, const std::string& outside_file) {
-    auto tree = BackboneTree::read(path);
-    std::ifstream input(outside_file);
-    if (!input) throw std::runtime_error("Cannot read " + outside_file);
-    std::vector<int> tips;
-    std::vector<double> distances;
-    for (std::string line; std::getline(input, line);) {
-        const auto tab = line.find('\t');
-        if (line.empty() || tab == std::string::npos) throw std::runtime_error("Malformed outside distances");
-        tips.push_back(tree.tips.at(line.substr(0, tab)));
-        distances.push_back(std::stod(line.substr(tab + 1)));
-    }
-    if (tips.size() != tree.tips.size()) throw std::runtime_error("Outside distances do not cover every leaf");
-    PlacementScratch scratch;
-    const Placement where = scratch.fit(tree, tips, distances);
-    tree = rerooted(tree, where.child, where.distal);
-    std::ofstream output(path);
-    output << tree.newick() << '\n';
-    output.close();
-    if (!output) throw std::runtime_error("Cannot write rooted tree");
-}
-
 }  // namespace rabbit_tree

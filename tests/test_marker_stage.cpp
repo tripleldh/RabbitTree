@@ -1,6 +1,6 @@
 // Checks of the marker route that do not need a genome or an external program:
 // codon phase of the bundled library, translation, grafting, hit acceptance
-// and the projection of a profile alignment back onto its columns.
+// and positional seed lookup.
 #include "group_graft.h"
 #include "marker_calls.h"
 #include "marker_phase.h"
@@ -73,10 +73,10 @@ int main(int argc, char** argv) {
                                 " 1 0 0 0 0 1 A - - -\n 2 0 0 0 0 5 T - - -\n 3 0 0 0 0 9 G - - -\n//\n";
         expect_throw([&] { rabbit_tree::marker::hmm_map(model); }, "a profile without MAP is rejected");
         std::vector<uint8_t> mask;
-        const auto selected = rabbit_tree::marker::select_codon_columns({"ACGTAC", "a-gt-c"}, {1, 2, 3, 0, 2, 3}, mask);
-        expect(selected.size() == 2 && selected[0] == "ACA" && selected[1] == "A--" && mask == std::vector<uint8_t>({1, 1, 0, 0, 1, 0}),
+        const auto selected = rabbit_tree::marker::codon_mask_for_rows({"ACGTAC", "a-gt-c"}, {1, 2, 3, 0, 2, 3}, mask);
+        expect(selected == 3 && mask == std::vector<uint8_t>({1, 1, 0, 0, 1, 0}),
                "first and second codon positions are kept in order");
-        expect_throw([&] { std::vector<uint8_t> unused; rabbit_tree::marker::select_codon_columns({"--G"}, {1, 2, 3}, unused); },
+        expect_throw([&] { std::vector<uint8_t> unused; rabbit_tree::marker::codon_mask_for_rows({"--G"}, {1, 2, 3}, unused); },
                      "a row with no selected base is rejected");
     }
     {
@@ -115,26 +115,18 @@ int main(int argc, char** argv) {
         expect_throw([&] { rabbit_tree::read_group_trees(table); }, "a group tree table has a fixed header");
     }
     {
-        std::map<uint32_t, std::string> skipped;
-        auto chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100)}, {}, &skipped);
-        expect(chosen.size() == 1 && chosen[0].gene == 0 && skipped.empty(), "one partial segment of a marker is kept");
-        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100)}, {hit(0, 10, 110, .6, 100)}, &skipped);
+        auto chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100)}, {});
+        expect(chosen.size() == 1 && chosen[0].gene == 0, "one partial segment of a marker is kept");
+        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100)}, {hit(0, 10, 110, .6, 100)});
         expect(chosen.empty(), "a marker already accepted is not called again");
-        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .9, 100)}, {}, &skipped);
-        expect(chosen.empty() && skipped[0] == "not_a_coverage_only_rejection", "a long hit is not a partial call");
-        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100), hit(0, 200, 300, .6, 80)}, {}, &skipped);
-        expect(chosen.empty() && skipped[0] == "multiple_segments_unresolved", "two segments of one marker are left unresolved");
-        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100)}, {hit(1, 10, 110, .9, 100)}, &skipped);
-        expect(chosen.empty() && skipped[0] == "existing_marker_overlap", "a partial hit may not cover an accepted marker");
-        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100), hit(0, 15, 105, .6, 90)}, {}, &skipped);
+        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .9, 100)}, {});
+        expect(chosen.empty(), "a long hit is not a partial call");
+        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100), hit(0, 200, 300, .6, 80)}, {});
+        expect(chosen.empty(), "two segments of one marker are left unresolved");
+        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100)}, {hit(1, 10, 110, .9, 100)});
+        expect(chosen.empty(), "a partial hit may not cover an accepted marker");
+        chosen = rabbit_tree::marker::partial_hits({hit(0, 10, 110, .6, 100), hit(0, 15, 105, .6, 90)}, {});
         expect(chosen.size() == 1 && chosen[0].score == 100, "overlapping partial segments keep the higher score");
-        const std::string stockholm = dir + "/x.sto";
-        std::ofstream(stockholm) << "# STOCKHOLM 1.0\nq AC\n#=GR q PP 9*\n#=GC RF xx\n\nq gT\n#=GR q PP *8\n#=GC RF .x\n//\n";
-        const auto parsed = rabbit_tree::marker::read_stockholm(stockholm);
-        expect(parsed.sequences.at("q") == "ACgT" && parsed.posterior.at("q") == "9**8" && parsed.rf == "xx.x",
-               "interleaved Stockholm rows are joined");
-        const auto projected = rabbit_tree::marker::project_columns("ggA-CtGTaa", "**9.9*8***", "..xxx.xx..", "GGACTGTAA", 5, 0, 5, true);
-        expect(projected == "A-C-T", "a profile path keeps confident match columns");
     }
     {
         // One palindromic query seed has two orientations per posting. Repeated
