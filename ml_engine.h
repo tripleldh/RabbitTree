@@ -397,6 +397,7 @@ template<int S, int SP>
 class Engine {
 public:
     static constexpr int W = K * SP;
+    static constexpr int site_batch = 3;
     // Conditional vectors at a node, or the observed codes of a leaf.
     struct Ref { const float* v = nullptr; const int32_t* e = nullptr; const uint8_t* codes = nullptr; };
     // A message that has crossed its edge: vectors, or rows of a leaf's table.
@@ -848,35 +849,27 @@ public:
         if (indexed) transport_rows(incoming, third, mh, scratch, mf, next);
         else if (next) next->reserve(P_);
         #pragma omp parallel for schedule(static) if(wide())
-        for (long base = 0; base < long(P_); base += 2) {
-            const size_t count = std::min<size_t>(2, P_ - size_t(base));
-            alignas(32) float here[2][W], near[2][W], far_input[2][W], away[2][W];
-            int he[2][K], fe[2][K];
+        for (long base = 0; base < long(P_); base += site_batch) {
+            const size_t count = std::min<size_t>(site_batch, P_ - size_t(base));
+            alignas(32) float here[site_batch * W], near[site_batch * W], far_input[site_batch * W], away[site_batch * W];
+            int he[site_batch][K], fe[site_batch][K];
             const bool dense_far = !table && !side.pattern;
             for (size_t n = 0; n < count; ++n) {
                 const size_t s = base + n, j = s * K;
                 if (!indexed) for (int c = 0; c < K; ++c)
                     he[n][c] = exponent(incoming, j+c) + exponent(third, j+c)
-                        + join(row(incoming, s, c), row(third, s, c), here[n]+c*SP);
-                if (dense_far) load(far, s, far_input[n], fe[n]);
+                        + join(row(incoming, s, c), row(third, s, c), here + n*W + c*SP);
+                if (dense_far) load(far, s, far_input + n*W, fe[n]);
             }
-            // A pair of sites shares both transition matrices. The odd tail
-            // uses the same state summation order as a full pair.
-            if (count == 2) {
-                if (!indexed) cross_pair(mh, here[0], here[1], near[0], near[1]);
-                if (dense_far) cross_pair(mh, far_input[0], far_input[1], away[0], away[1]);
-                if (next && !indexed) cross_pair(mf, here[0], here[1], &next->v[base*W], &next->v[(base+1)*W]);
-            } else {
-                if (!indexed) cross(mh, here[0], near[0]);
-                if (dense_far) cross(mh, far_input[0], away[0]);
-                if (next && !indexed) cross(mf, here[0], &next->v[base*W]);
-            }
+            if (!indexed) cross_batch(mh, here, near, count);
+            if (dense_far) cross_batch(mh, far_input, away, count);
+            if (next && !indexed) cross_batch(mf, here, &next->v[base*W], count);
             for (size_t n = 0; n < count; ++n) {
                 const size_t s = base + n, j = s * K;
                 alignas(32) float joined[W];
                 double yt[K*S]; int e[K];
                 const size_t r = indexed ? scratch.index.sites[s] : 0;
-                const float* near_row = indexed ? scratch.middle.v.data()+r*W : near[n];
+                const float* near_row = indexed ? scratch.middle.v.data()+r*W : near + n*W;
                 const int* near_exp = indexed ? scratch.middle.e.data()+r*K : he[n];
                 const size_t sj = (subtree.pattern ? size_t(subtree.pattern[s]) : s)*K;
                 for (int c = 0; c < K; ++c) {
@@ -887,7 +880,7 @@ public:
                         const size_t k = size_t(side.pattern[s])*K + c;
                         other = side.midpoint.v.data() + k*SP;
                         scale = side.midpoint.e[k];
-                    } else { other = away[n]+c*SP; scale = fe[n][c]; }
+                    } else { other = away + n*W + c*SP; scale = fe[n][c]; }
                     e[c] = near_exp[c] + scale + join(near_row+c*SP, other, joined+c*SP);
                     if (!tip_codes) e[c] += subtree.scales[sj+c];
                 }
@@ -1259,41 +1252,40 @@ private:
 #endif
         for (int c = 0; c < K; ++c) matvec(matrix + size_t(c) * S * SP, x + c * SP, y + c * SP);
     }
-    // Two vectors, one matrix. Categories are taken two at a time so the
-    // register set stays the same as cross(); each vector still accumulates
-    // states 0..S-1 and matches cross() bit for bit.
-    __attribute__((always_inline)) static void cross_pair(const float* matrix, const float* x0, const float* x1, float* y0, float* y1) {
+    // Share a transition column across three sites. One category at a time
+    // keeps the nine accumulators, three matrix loads and three broadcasts
+    // in registers. Each dot product follows the same state order as cross().
+    __attribute__((always_inline)) static inline void cross_batch(const float* matrix, const float* in, float* out, size_t count) {
 #ifdef RABBIT_TREE_ML_AVX2
-        if constexpr ((SP == 24 || SP == 20) && K == 4) {
-            using Tail = Lane<SP - 16>;
-            for (int c = 0; c < K; c += 2) {
-                const float* m0 = matrix + size_t(c) * S * SP; const float* m1 = m0 + S * SP;
-                const float* p0 = x0 + c * SP; const float* p1 = p0 + SP;
-                const float* q0 = x1 + c * SP; const float* q1 = q0 + SP;
-                __m256 a00 = _mm256_setzero_ps(), a01 = a00, a10 = a00, a11 = a00;
-                __m256 b00 = a00, b01 = a00, b10 = a00, b11 = a00;
-                typename Tail::T a02 = Tail::zero(), a12 = a02, b02 = a02, b12 = a02;
-                for (int s = 0; s < S; ++s, m0 += SP, m1 += SP) {
-                    const __m256 u0 = _mm256_loadu_ps(m0), u1 = _mm256_loadu_ps(m0 + 8);
-                    const __m256 v0 = _mm256_loadu_ps(m1), v1 = _mm256_loadu_ps(m1 + 8);
-                    const typename Tail::T ut = Tail::load(m0 + 16), vt = Tail::load(m1 + 16);
-                    const __m256 xp0 = _mm256_broadcast_ss(p0 + s), xp1 = _mm256_broadcast_ss(p1 + s);
-                    const __m256 xq0 = _mm256_broadcast_ss(q0 + s), xq1 = _mm256_broadcast_ss(q1 + s);
-                    a00 = _mm256_fmadd_ps(xp0, u0, a00); a01 = _mm256_fmadd_ps(xp0, u1, a01); a02 = Tail::fmadd(xp0, ut, a02);
-                    a10 = _mm256_fmadd_ps(xp1, v0, a10); a11 = _mm256_fmadd_ps(xp1, v1, a11); a12 = Tail::fmadd(xp1, vt, a12);
-                    b00 = _mm256_fmadd_ps(xq0, u0, b00); b01 = _mm256_fmadd_ps(xq0, u1, b01); b02 = Tail::fmadd(xq0, ut, b02);
-                    b10 = _mm256_fmadd_ps(xq1, v0, b10); b11 = _mm256_fmadd_ps(xq1, v1, b11); b12 = Tail::fmadd(xq1, vt, b12);
+        if constexpr (SP == 24 || SP == 20) {
+            static_assert(site_batch == 3);
+            if (count == site_batch) {
+                using Tail = Lane<SP - 16>;
+                for (int c = 0; c < K; ++c) {
+                    const float* m = matrix + c * S * SP;
+                    const float* x = in + c * SP;
+                    __m256 a0 = _mm256_setzero_ps(), a1 = a0, b0 = a0, b1 = a0, d0 = a0, d1 = a0;
+                    typename Tail::T a2 = Tail::zero(), b2 = a2, d2 = a2;
+                    for (int i = 0; i < S; ++i, m += SP) {
+                        const auto l = _mm256_loadu_ps(m), r = _mm256_loadu_ps(m + 8);
+                        const auto t = Tail::load(m + 16);
+                        const auto a = _mm256_broadcast_ss(x + i);
+                        const auto b = _mm256_broadcast_ss(x + W + i);
+                        const auto d = _mm256_broadcast_ss(x + 2 * W + i);
+                        a0 = _mm256_fmadd_ps(a, l, a0); a1 = _mm256_fmadd_ps(a, r, a1); a2 = Tail::fmadd(a, t, a2);
+                        b0 = _mm256_fmadd_ps(b, l, b0); b1 = _mm256_fmadd_ps(b, r, b1); b2 = Tail::fmadd(b, t, b2);
+                        d0 = _mm256_fmadd_ps(d, l, d0); d1 = _mm256_fmadd_ps(d, r, d1); d2 = Tail::fmadd(d, t, d2);
+                    }
+                    float* y = out + c * SP;
+                    _mm256_storeu_ps(y, a0); _mm256_storeu_ps(y + 8, a1); Tail::store(y + 16, a2); y += W;
+                    _mm256_storeu_ps(y, b0); _mm256_storeu_ps(y + 8, b1); Tail::store(y + 16, b2); y += W;
+                    _mm256_storeu_ps(y, d0); _mm256_storeu_ps(y + 8, d1); Tail::store(y + 16, d2);
                 }
-                float* o0 = y0 + c * SP; float* o1 = y1 + c * SP;
-                _mm256_storeu_ps(o0, a00); _mm256_storeu_ps(o0 + 8, a01); Tail::store(o0 + 16, a02);
-                _mm256_storeu_ps(o0 + SP, a10); _mm256_storeu_ps(o0 + SP + 8, a11); Tail::store(o0 + SP + 16, a12);
-                _mm256_storeu_ps(o1, b00); _mm256_storeu_ps(o1 + 8, b01); Tail::store(o1 + 16, b02);
-                _mm256_storeu_ps(o1 + SP, b10); _mm256_storeu_ps(o1 + SP + 8, b11); Tail::store(o1 + SP + 16, b12);
+                return;
             }
-            return;
         }
 #endif
-        cross(matrix, x0, y0); cross(matrix, x1, y1);
+        for (size_t i = 0; i < count; ++i) cross(matrix, in + i * W, out + i * W);
     }
     void fill_matrix(double length, float* target, double* dense) const {
         for (int c = 0; c < K; ++c) {
@@ -1541,32 +1533,22 @@ private:
         }
         if (jobs.empty()) return;
         const size_t threads = size_t(omp_get_max_threads());
-        // Give each worker one continuous range of site pairs. Revisiting
-        // every edge after only a few sites churns the TLB on large trees.
-        const size_t block = 2 * std::max<size_t>(1, (P_ + 2 * threads - 1) / (2 * threads));
+        // Give each worker a continuous range of complete site batches.
+        // Revisiting every edge after just a few sites churns the TLB.
+        const size_t units = (P_ + site_batch - 1) / site_batch;
+        const size_t block = site_batch * std::max<size_t>(1, (units + threads - 1) / threads);
         const long blocks = long((P_ + block - 1) / block);
         #pragma omp parallel for schedule(static)
         for (long blk = 0; blk < blocks; ++blk) {
             rabbit_numa::Affinity pin(place());
             const size_t s0 = size_t(blk) * block, s1 = std::min(P_, s0 + block);
             for (const Job& job : jobs) {
-                size_t s = s0;
-                for (; s + 1 < s1; s += 2) {
-                    alignas(32) float t0[W], t1[W];
-                    for (int c = 0; c < K; ++c) {
-                        const size_t j0 = s * K + c, j1 = (s + 1) * K + c;
-                        job.e[j0] = exponent(job.a, j0) + exponent(job.b, j0) + join(row(job.a, s, c), row(job.b, s, c), t0 + c * SP);
-                        job.e[j1] = exponent(job.a, j1) + exponent(job.b, j1) + join(row(job.a, s + 1, c), row(job.b, s + 1, c), t1 + c * SP);
-                    }
-                    cross_pair(job.matrix, t0, t1, job.v + s * W, job.v + (s + 1) * W);
-                }
-                if (s < s1) {
-                    alignas(32) float t[W];
-                    for (int c = 0; c < K; ++c) {
-                        const size_t j = s * K + c;
-                        job.e[j] = exponent(job.a, j) + exponent(job.b, j) + join(row(job.a, s, c), row(job.b, s, c), t + c * SP);
-                    }
-                    cross(job.matrix, t, job.v + s * W);
+                const Pre x{nullptr, job.a, job.b};
+                for (size_t s = s0; s < s1; s += site_batch) {
+                    alignas(32) float t[site_batch * W];
+                    const size_t count = std::min<size_t>(site_batch, s1 - s);
+                    for (size_t k = 0; k < count; ++k) load(x, s + k, t + k * W, job.e + (s + k) * K);
+                    cross_batch(job.matrix, t, job.v + s * W, count);
                 }
             }
         }
