@@ -133,15 +133,12 @@ void BinDash::update(const char* seq, uint64_t length) {
     const uint32_t bins = nbins_;
     const bool power_of_two = (bins & (bins - 1)) == 0;
     uint64_t fwd = 0, rev = 0, valid = 0;
-    // The valid suffix length replaces looking up the departing base.
-    // After K valid bases both words have shifted out any preceding run.
-    for (uint64_t i = 0; i < length; ++i) {
-        const uint8_t base = BD_ENC(seq[i]);
-        if (!BD_VALID(base)) { valid = 0; continue; }
+    auto roll = [&](uint8_t base) {
         fwd = ((fwd << 2) | base) & kmer_mask;
         rev = (rev >> 2) | (uint64_t(3 - base) << shift);
-        if (++valid < uint64_t(K)) continue;
-        const uint64_t h = mc::murmur3_fmix(std::min(fwd, rev), seed_);
+        return std::min(fwd, rev);
+    };
+    auto record = [&](uint64_t h) {
         const uint32_t high = uint32_t(h >> 32);
         const uint32_t bin = power_of_two ? high & (bins - 1) : high % bins;
         const uint64_t value = mc::murmur3_fmix(h, 0ULL);
@@ -150,6 +147,31 @@ void BinDash::update(const char* seq, uint64_t length) {
             raw_nonempty_ += minimum == UINT64_MAX;
             minimum = value;
         }
+    };
+    // Compute four independent hashes before the data-dependent bin
+    // accesses. Update the minima in input order, including collisions.
+    constexpr uint64_t batch = 4;
+    for (uint64_t i = 0; i < length;) {
+        if (valid >= uint64_t(K - 1) && length - i >= batch) {
+            uint8_t bases[batch], combined = 0;
+            for (unsigned j = 0; j < batch; ++j) {
+                bases[j] = BD_ENC(seq[i + j]);
+                combined |= bases[j];
+            }
+            if (BD_VALID(combined)) {
+                uint64_t hashes[batch];
+                for (unsigned j = 0; j < batch; ++j)
+                    hashes[j] = mc::murmur3_fmix(roll(bases[j]), seed_);
+                for (auto h : hashes) record(h);
+                i += batch;
+                continue;
+            }
+        }
+        // Warm up the rolling words after a break and handle short tails.
+        const uint8_t base = BD_ENC(seq[i++]);
+        if (!BD_VALID(base)) { valid = 0; continue; }
+        const uint64_t key = roll(base);
+        if (++valid >= uint64_t(K)) record(mc::murmur3_fmix(key, seed_));
     }
 }
 

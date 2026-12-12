@@ -3,6 +3,7 @@
 #include "alignment_evidence.h"
 #include "backbone_selection.h"
 #include "group_trees.h"
+#include "phylip_rows.h"
 #include "placement.h"
 #include "process.h"
 #include "sketch_store.h"
@@ -56,7 +57,12 @@ std::string assembly_name(fs::path file, bool require_fasta_suffix) {
     return name;
 }
 
-void dnj(const std::string& program, const fs::path& matrix, const fs::path& tree, const fs::path& log, int threads) {
+void dnj(const std::string& program, const fs::path& matrix, const fs::path& tree, const fs::path& log,
+         size_t leaves, int workers) {
+    // CCPhylo synchronizes its team at every merge, even when the dynamic
+    // search inspects only a few rows. Give a worker at least 2K input rows
+    // and respect the caller's share of the team during concurrent stages.
+    const int threads = int(std::min<size_t>(workers, std::max<size_t>(1, leaves / 2048)));
     Command command;
     command.arguments = {program, "tree", "-m", "dnj", "-t", std::to_string(threads), "-i", matrix.string(), "-o", tree.string()};
     command.output = log.string();
@@ -307,17 +313,10 @@ void SketchStage::build_subtrees(bool keep, int threads) {
         }
         const fs::path stem = s.output / "groups" / ("g" + std::to_string(g));
         GroupDnj run_dnj = [&](const std::vector<std::string>& labels, const std::vector<double>& matrix) {
-            {
-                std::ofstream out(stem.string() + ".phy");
-                out << labels.size() << '\n' << std::setprecision(17);
-                for (size_t a = 0; a < labels.size(); ++a) {
-                    out << labels[a];
-                    for (size_t b = 0; b < a; ++b) out << '\t' << matrix[a * (a - 1) / 2 + b];
-                    out << '\n';
-                }
-                if (!out) throw std::runtime_error("Cannot write group matrix");
-            }
-            dnj(o.dnj, stem.string() + ".phy", stem.string() + ".nwk", stem.string() + ".log", workers > 1 ? o.threads : 1);
+            write_lower_phylip(stem.string() + ".phy", labels.size(),
+                               [&](size_t i) -> const std::string& { return labels[i]; },
+                               [&](size_t i, size_t j) { return matrix[i * (i - 1) / 2 + j]; }, workers);
+            dnj(o.dnj, stem.string() + ".phy", stem.string() + ".nwk", stem.string() + ".log", labels.size(), workers);
             auto tree = BackboneTree::read(stem.string() + ".nwk");
             check_leaves(tree, labels);
             for (const char* ext : {".phy", ".nwk"}) fs::remove(stem.string() + ext);
@@ -368,7 +367,7 @@ std::string SketchStage::tree(const std::string& directory) {
     const auto matrix = out / "distances.phy";
     s.store->matrix(matrix.string(), s.grouping.representatives, s.o.threads);
     s.phases.record("backbone_distances_and_phylip");
-    dnj(s.o.dnj, matrix, out / "backbone.nwk", out / "dnj.log", s.o.threads);
+    dnj(s.o.dnj, matrix, out / "backbone.nwk", out / "dnj.log", names.size(), s.o.threads);
     s.phases.record("dnj");
     auto tree = BackboneTree::read((out / "backbone.nwk").string());
     check_leaves(tree, names);
@@ -392,7 +391,7 @@ std::string evidence_backbone(const std::vector<std::string>& taxa, const std::s
     const auto matrix = out / "distances.phy";
     evidence.matrix(matrix.string(), rows, taxa, threads);
     const double distances = std::chrono::duration<double>(Clock::now() - start).count();
-    dnj(program, matrix, out / "backbone.nwk", out / "dnj.log", threads);
+    dnj(program, matrix, out / "backbone.nwk", out / "dnj.log", taxa.size(), threads);
     check_leaves(BackboneTree::read((out / "backbone.nwk").string()), taxa);
     const double total = std::chrono::duration<double>(Clock::now() - start).count();
     std::ofstream report(out / "summary.json");

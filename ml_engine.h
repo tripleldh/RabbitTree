@@ -566,7 +566,8 @@ public:
             std::fill(out.e.begin(), out.e.end(), 0);
         } else {
             #pragma omp parallel for schedule(static) if(wide())
-            for (long s = 0; s < long(P_); ++s) cross(matrix, in.v + size_t(s) * W, &out.v[size_t(s) * W]);
+            for (long s = 0; s < long(P_); s += site_batch)
+                cross_batch(matrix, in.v + size_t(s) * W, out.v.data() + size_t(s) * W, std::min<size_t>(site_batch, P_ - s));
             std::memcpy(out.e.data(), in.e, P_ * K * sizeof(int32_t));
         }
     }
@@ -576,11 +577,8 @@ public:
         out.reserve(P_); build_matrix(length, local.matrix, local);
         const float* matrix = local.matrix.data();
         #pragma omp parallel for schedule(static) if(wide())
-        for (long s = 0; s < long(P_); ++s) {
-            alignas(32) float t[W];
-            load(x, s, t, &out.e[size_t(s) * K]);
-            cross(matrix, t, &out.v[size_t(s) * W]);
-        }
+        for (long s = 0; s < long(P_); s += site_batch)
+            load_cross(x, nullptr, matrix, out.v.data(), out.e.data(), s, P_ - s);
     }
     // Fitting a different length changes the values, but sites that shared
     // one conditional vector still share it. Keep that indexing for the
@@ -600,11 +598,8 @@ public:
         build_matrix(length, local.matrix, local);
         const float* matrix = local.matrix.data();
         #pragma omp parallel for schedule(static) if(wide() && n >= 512)
-        for (long j = 0; j < long(n); ++j) {
-            alignas(32) float t[W];
-            load(x, (*x.first)[j], t, out.e.data() + j*K);
-            cross(matrix, t, out.v.data() + j*W);
-        }
+        for (long j = 0; j < long(n); j += site_batch)
+            load_cross(x, x.first->data(), matrix, out.v.data(), out.e.data(), j, n - j);
         return {out.v.data(), out.e.data(), nullptr, nullptr, x.pattern, n};
     }
     void product(const Src& x, const Src& y, Vec& out) const {
@@ -817,18 +812,16 @@ public:
         rows.middle.reserve(n);
         if (onward) onward->reserve(n);
         #pragma omp parallel for schedule(static) if(wide() && n >= 512)
-        for (long r = 0; r < long(n); ++r) {
-            const size_t s = rows.index.first[r];
-            alignas(32) float v[W];
-            for (int c = 0; c < K; ++c) {
-                const size_t j = s*K+c;
-                rows.middle.e[r*K+c] = exponent(a, j) + exponent(b, j)
-                    + join(row(a, s, c), row(b, s, c), v+c*SP);
-            }
-            cross(matrix, v, rows.middle.v.data()+r*W);
+        for (long r = 0; r < long(n); r += site_batch) {
+            const size_t count = std::min<size_t>(site_batch, n - r);
+            alignas(32) float v[site_batch * W];
+            const Pre x{nullptr, a, b};
+            auto* scales = rows.middle.e.data() + r * K;
+            for (size_t j = 0; j < count; ++j) load(x, rows.index.first[r + j], v + j * W, scales + j * K);
+            cross_batch(matrix, v, rows.middle.v.data() + r * W, count);
             if (onward) {
-                cross(onward_matrix, v, onward->v.data()+r*W);
-                std::memcpy(onward->e.data()+r*K, rows.middle.e.data()+r*K, K*sizeof(int32_t));
+                cross_batch(onward_matrix, v, onward->v.data() + r * W, count);
+                std::memcpy(onward->e.data() + r * K, scales, count * K * sizeof(int32_t));
             }
         }
     }
@@ -1287,6 +1280,18 @@ private:
 #endif
         for (size_t i = 0; i < count; ++i) cross(matrix, in + i * W, out + i * W);
     }
+    // Cross a batch of consecutive output rows. A compact message
+    // obtains each source site through the first occurrence of its pattern.
+    void load_cross(const Pre& x, const size_t* sites, const float* matrix, float* v, int32_t* e,
+                    size_t first, size_t left) const {
+        alignas(32) float t[site_batch * W];
+        const size_t count = std::min<size_t>(site_batch, left);
+        for (size_t j = 0; j < count; ++j) {
+            const size_t r = first + j;
+            load(x, sites ? sites[r] : r, t + j * W, e + r * K);
+        }
+        cross_batch(matrix, t, v + first * W, count);
+    }
     void fill_matrix(double length, float* target, double* dense) const {
         for (int c = 0; c < K; ++c) {
             model.transition(length, model.rates[c], dense);
@@ -1523,11 +1528,8 @@ private:
                 const Job& job = level[i];
                 const auto& first = messages_[slot_[job.entry]].first;
                 const Pre x{nullptr, job.a, job.b};
-                for (size_t r = 0; r < first.size(); ++r) {
-                    alignas(32) float v[W];
-                    load(x, first[r], v, job.e + r*K);
-                    cross(job.matrix, v, job.v + r*W);
-                }
+                for (size_t r = 0; r < first.size(); r += site_batch)
+                    load_cross(x, first.data(), job.matrix, job.v, job.e, r, first.size() - r);
             }
             for (const Job& job : level) { valid_[job.entry] = 1; mark_[job.entry] = 0; }
         }
@@ -1544,12 +1546,8 @@ private:
             const size_t s0 = size_t(blk) * block, s1 = std::min(P_, s0 + block);
             for (const Job& job : jobs) {
                 const Pre x{nullptr, job.a, job.b};
-                for (size_t s = s0; s < s1; s += site_batch) {
-                    alignas(32) float t[site_batch * W];
-                    const size_t count = std::min<size_t>(site_batch, s1 - s);
-                    for (size_t k = 0; k < count; ++k) load(x, s + k, t + k * W, job.e + (s + k) * K);
-                    cross_batch(job.matrix, t, job.v + s * W, count);
-                }
+                for (size_t s = s0; s < s1; s += site_batch)
+                    load_cross(x, nullptr, job.matrix, job.v, job.e, s, s1 - s);
             }
         }
         for (const Job& job : jobs) { valid_[job.entry] = 1; mark_[job.entry] = 0; }
