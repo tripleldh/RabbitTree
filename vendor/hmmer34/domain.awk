@@ -2,10 +2,21 @@
 # ensemble means that the caller obtains its bias from an envelope rescore.
 /^[[:space:]]*region_trace_ensemble\(ddef, om,/ {
     calls += sub(/, bck,/, ", long_target ? NULL : bck,")
+    sub(/region_trace_ensemble/, "status = region_trace_ensemble")
+    print
+    print "            if (status != eslOK) return status;"
+    next
 }
 /^[[:space:]]*esl_vec_FSet\(ddef->n2sc\+ireg,/ { print "  if (wrk)"; sub(/^/, "  "); init++ }
-/^[[:space:]]*p7_Null2_ByTrace\(/ { print "          if (!wrk) continue;"; trace++ }
-/^[[:space:]]*for \(; pos <= Lr;/ { print "      if (wrk)"; sub(/^/, "  "); tail++ }
+# Keep reseeding and clustering in HMMER. Only the long-target path
+# consumes domain endpoints without needing a materialized trace.
+/^[[:space:]]*for \(t = 0; t < ddef->nsamples; t\+\+\)/ {
+    print "  if (!wrk) {"
+    print "    int rc = rt_domain_samples(ddef, om, fwd, ireg, Lr);"
+    print "    if (rc != eslOK) return rc;"
+    print "  } else"
+    trace++
+}
 /^[[:space:]]*for \(pos = ireg; pos <= jreg; pos\+\+\)/ { print "  if (wrk)"; sub(/^/, "  "); logs++ }
 # Only these two envelope scores go directly to the rolling domain
 # Backward pass. Stochastic traceback still requires a full matrix.
@@ -17,5 +28,5 @@
 }
 { print }
 END {
-    if (calls != 1 || init != 1 || trace != 1 || tail != 1 || logs != 1 || rolling != 1 || envelopes != 2) exit 1
+    if (calls != 1 || init != 1 || trace != 1 || logs != 1 || rolling != 1 || envelopes != 2) exit 1
 }

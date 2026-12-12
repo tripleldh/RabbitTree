@@ -7,6 +7,7 @@
 #include "marker_seed.h"
 #include "process.h"
 
+#include <cctype>
 #include <filesystem>
 #include <tuple>
 
@@ -191,6 +192,7 @@ void MarkerStage::run(const std::function<void()>& primary_search_done) {
             // Size batches by estimated profile work. Multiple batches per
             // thread let workers pick up the tail of a long profile search.
             double total = 0, largest_work = 0, launch_floor = 0;
+            int64_t largest_workspace = 0;
             std::vector<int64_t> longest(genes.size());
             for (uint32_t gene : gene_order) {
                 double work = 0;
@@ -200,12 +202,15 @@ void MarkerStage::run(const std::function<void()>& primary_search_done) {
                     work += cost;
                     longest[gene] = std::max(longest[gene], size_of(window));
                 }
+                largest_workspace = std::max(largest_workspace, search_memory(widths[gene], longest[gene]));
                 if (work > largest_work) {
                     largest_work = work;
                     launch_floor = double(80 * search_cells(widths[gene], longest[gene]));
                 }
             }
             const double fine_work = total / (4.0 * threads);
+            const double per_lane = double(memory.capacity()) / threads;
+            const bool memory_limited = fine_work >= launch_floor && largest_workspace > per_lane;
             std::vector<Job> jobs;
             std::vector<Scan::Batch> files;
             for (uint32_t gene : gene_order) {
@@ -221,9 +226,13 @@ void MarkerStage::run(const std::function<void()>& primary_search_done) {
                 // Subdivide only when the busiest profile can amortize its
                 // DP workspace at that granularity. Otherwise keep two batches
                 // per memory-admissible lane, avoiding short-lived processes.
-                const auto lanes = std::clamp<int64_t>(memory.capacity() / search_memory(widths[gene], length), 1, threads);
+                const auto workspace = search_memory(widths[gene], length);
+                const auto lanes = std::clamp<int64_t>(memory.capacity() / workspace, 1, threads);
                 const double budget = fine_work >= launch_floor ? fine_work : total / (2.0 * lanes);
-                const auto batches = split_work(members.size(), [&](size_t k) { return cost_of(members[k]); }, budget, floor);
+                // Smaller jobs can fill gaps between large reservations. Scale
+                // their batches down, but keep their priority in the queue.
+                const double fraction = memory_limited ? std::min(1.0, workspace / per_lane) : 1.0;
+                const auto batches = split_work(members.size(), [&](size_t k) { return cost_of(members[k]); }, budget * fraction, floor);
                 for (size_t batch = 0; batch < batches.size(); ++batch) {
                     const std::string tag = prefix + genes[gene] + "_" + std::to_string(batch);
                     Scan::Batch file;
@@ -234,7 +243,7 @@ void MarkerStage::run(const std::function<void()>& primary_search_done) {
                         largest = std::max(largest, size_of(members[k])); work += cost_of(members[k]);
                     }
                     jobs.push_back({tag, gene, file.path, search_memory(widths[gene], largest)});
-                    job_cost[tag] = work;
+                    job_cost[tag] = work / fraction;
                     files.push_back(std::move(file));
                 }
             }
@@ -354,6 +363,19 @@ void MarkerStage::run(const std::function<void()>& primary_search_done) {
             for (int part = 0; part < piece.second; ++part) files.push_back(out + "/fallback/" + std::to_string(piece.first) + "_" + std::to_string(part) + ".fna");
             split.emplace_back(paths[piece.first], std::move(files));
         }
+        // Easel opens *.gz through a shell. For whole-assembly recovery use
+        // our zlib reader once per compressed input and share its plain FASTA
+        // across all missing markers. Preserve the original contig order.
+        std::map<size_t, std::string> unpacked;
+        for (const auto& item : fallback_needed) {
+            const size_t i = item.first;
+            auto ext = fs::path(paths[i]).extension().string();
+            for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+            if (ext != ".gz") continue;
+            auto& file = unpacked[i];
+            file = out + "/fallback/" + std::to_string(i) + ".fna";
+            split.push_back({paths[i], {file}});
+        }
         const auto written = split_contigs(split, threads);
         std::map<size_t, std::vector<std::pair<std::string, uint64_t>>> parts;
         {
@@ -369,7 +391,9 @@ void MarkerStage::run(const std::function<void()>& primary_search_done) {
         std::vector<double> job_work;
         for (size_t p = 0; p < pairs.size(); ++p) {
             const auto& pair = pairs[p];
-            std::vector<std::pair<std::string, uint64_t>> targets{{paths[pair.input], bases[pair.input]}};
+            const auto full = unpacked.find(pair.input);
+            std::vector<std::pair<std::string, uint64_t>> targets{
+                {full == unpacked.end() ? paths[pair.input] : full->second, bases[pair.input]}};
             const auto split_input = parts.find(pair.input);
             if (pair.work > fallback_budget && split_input != parts.end() && split_input->second.size() > 1) targets = split_input->second;
             for (size_t part = 0; part < targets.size(); ++part) {

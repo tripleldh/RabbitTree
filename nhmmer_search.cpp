@@ -18,6 +18,7 @@ extern "C" {
 #include "esl_gumbel.h"
 }
 #include "vendor/hmmer34/seed_scan.h"
+#include "vendor/hmmer34/viterbi_scan.h"
 static_assert(std::string_view(HMMER_VERSION) == "3.4" && std::string_view(EASEL_VERSION) == "0.49",
               "RabbitTree's nucleotide search requires HMMER 3.4 and Easel 0.49");
 
@@ -51,6 +52,7 @@ class TargetSearch {
     P7_TOPHITS* hits;
     WindowList seeds, windows;
     SeedScan scanner;
+    ViterbiScan viterbi;
     std::unique_ptr<P7_BG, decltype(&p7_bg_Destroy)> scratch_bg;
     std::unique_ptr<ESL_SQ, decltype(&esl_sq_Destroy)> region;
     std::vector<float> emission_scores, emissions;
@@ -167,7 +169,7 @@ class TargetSearch {
         p7_oprofile_ReconfigRestLength(om, local_length);
         check(p7_omx_GrowTo(p->oxf, om->M, 0, length), "Grow Viterbi workspace");
         auto& list = windows.list;
-        check(p7_ViterbiFilter_longtarget(bases, length, om, p->oxf, corrected, p->F2, &list), "Viterbi windows");
+        check(viterbi.scan(bases, length, p->oxf, corrected, p->F2, &list), "Viterbi windows");
         check(p7_pli_ExtendAndMergeWindows(om, data, &list, 0.5f), "Merge Viterbi windows");
         const int limit = 80000;
         const int stride = limit - std::min(40000, om->max_length);
@@ -192,7 +194,7 @@ class TargetSearch {
 
 public:
     TargetSearch(P7_PIPELINE* pipeline, P7_OPROFILE* model, P7_SCOREDATA* scores, P7_BG* background, P7_TOPHITS* result)
-        : p(pipeline), om(model), data(scores), bg(background), hits(result), scratch_bg(own<p7_bg_Destroy>(p7_bg_Clone(bg))),
+        : p(pipeline), om(model), data(scores), bg(background), hits(result), viterbi(model), scratch_bg(own<p7_bg_Destroy>(p7_bg_Clone(bg))),
           region(own<esl_sq_Destroy>(esl_sq_CreateDigital(om->abc))), emission_scores(4 * om->abc->Kp),
           emissions(size_t(om->abc->Kp) * (om->M + 1)) {}
 

@@ -83,24 +83,27 @@ public:
         names = labels;
         metadata_.resize(paths.size());
         for (size_t i = 0; i < paths.size(); ++i) metadata_[i].fileName = paths[i];
-        rabbit_bindash::Builder builder(bins_, threads);
+        rabbit_bindash::Builder builder(paths.size(), bins_, k_, seed_);
         std::vector<std::exception_ptr> errors(paths.size());
         #pragma omp parallel num_threads(threads)
         {
-            FastaReader::Lease lease; // one reader per thread, kept from input to input
-            FastaReader& reader = lease.reader();
+            // These workers finish reading after partitioning. Free their
+            // chromosome buffers before marker search starts on a new team.
+            FastaReader reader;
+            std::unique_ptr<Sketch::BinDash> scratch;
             reader.prepare();
             #pragma omp for schedule(dynamic)
             for (size_t i = 0; i < paths.size(); ++i) {
                 try {
-                    auto& sketch = builder.scratch(k_, seed_);
+                    if (!scratch) scratch = std::make_unique<Sketch::BinDash>(groups_, k_, 16, seed_);
+                    auto& sketch = *scratch;
                     if (!reader.open(paths[i])) throw std::runtime_error("cannot open " + paths[i]);
                     int length;
                     uint64_t total = 0;
                     while ((length = reader.next()) >= 0) {
                         sketch.update(reader.bases(), uint64_t(length)); total += length;
                     }
-                    if (length < -1 || !total) throw std::runtime_error("invalid/empty FASTA " + paths[i]);
+                    if (length < -1 || reader.failed() || !total) throw std::runtime_error("invalid/empty FASTA " + paths[i]);
                     metadata_[i].totalSeqLength = total;
                     builder.finishSketch(sketch, uint32_t(i));
                 } catch (...) { errors[i] = std::current_exception(); }
@@ -108,7 +111,7 @@ public:
             }
         }
         for (const auto& error : errors) if (error) std::rethrow_exception(error);
-        prepared_ = builder.finish(paths.size(), threads);
+        prepared_ = builder.finish(threads);
         ready_ = true;
     }
     std::vector<uint32_t> components(double threshold, int threads) {
@@ -182,9 +185,9 @@ public:
                     for (size_t h = 0; h < reps.size(); ++h) counts[h] = data.common(id, reps[h]);
                 } else {
                     std::fill(counts.begin(), counts.end(), 0);
-                    const uint16_t* keys = data.row(id);
+                    const uint16_t* keys = data.postingRanks(id);
                     for (uint32_t b = 0; b < bins_; ++b) {
-                        const auto hits = prepared_->index.lookup(b, keys[b]);
+                        const auto hits = prepared_->index.binView(b).posting(keys[b]);
                         for (size_t k = 0; k < hits.size; ++k) {
                             const uint32_t h = group[hits.data[k]];
                             if (h != UINT32_MAX) ++counts[h];

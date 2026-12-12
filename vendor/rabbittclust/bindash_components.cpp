@@ -71,34 +71,6 @@ struct Worker {
     }
 };
 
-// A 256-way high-byte directory narrows a sparse uint16-key lookup without a
-// dense bins*65536 table. It changes only search work, never posting contents.
-class RadixLookup {
-    std::vector<uint32_t> starts_;
-public:
-    RadixLookup(const Index& index, uint32_t bins, int threads) : starts_(size_t(bins) * 257) {
-        #pragma omp parallel for num_threads(threads) schedule(static)
-        for (uint32_t bin = 0; bin < bins; ++bin) {
-            const auto view = index.binView(bin);
-            auto* starts = starts_.data() + size_t(bin) * 257;
-            size_t pos = 0;
-            for (uint32_t high = 0; high <= 256; ++high) {
-                while (pos < view.keys && uint32_t(view.values[pos]) < (high << 8)) ++pos;
-                starts[high] = uint32_t(pos); // at most 65536 unique uint16 keys
-            }
-        }
-    }
-    Posting lookup(const Index::BinView& view, uint32_t bin, uint16_t value) const {
-        const auto* starts = starts_.data() + size_t(bin) * 257;
-        const auto begin = view.values + starts[value >> 8];
-        const auto end = view.values + starts[(value >> 8) + 1];
-        const auto found = std::lower_bound(begin, end, value);
-        if (found == end || *found != value) return {};
-        const size_t position = found - view.values;
-        return {view.ids + view.offsets[position], view.offsets[position + 1] - view.offsets[position]};
-    }
-};
-
 // Equality on a subset of bits is an UPPER BOUND on full 16-bit equality.
 // Reject only if that integer upper bound is below minimumCommon(cutoff).
 // No statistical confidence bound, resampling or new distance definition.
@@ -154,7 +126,7 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
     if (!n || !required) {
         return std::vector<uint32_t>(n, 0); // cutoff=1 makes the whole graph complete
     }
-    data.row(0); // validate cached values before entering OpenMP
+    data.postingRanks(0); // validate cached values before entering OpenMP
     ConcurrentComponents components(n);
     phmap::flat_hash_map<uint64_t, uint32_t> heads;
     heads.reserve(n);
@@ -181,7 +153,6 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
         return components.labels(n);
     }
     threads = std::min(threads, int(unique.size()));
-    const RadixLookup radix(index, data.bins, threads);
     const BitUpperBound coarse(data, required, threads);
     auto numa = rabbit_numa::mode() == rabbit_numa::Mode::Off ? nullptr : prepared.numa;
     // Share immutable view metadata across workers; do not allocate bins*40
@@ -216,10 +187,10 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
                 const uint32_t query = unique[qi];
                 auto& w = *workers[tid]; w.begin();
                 uint64_t postings = 0;
-                const auto* row = local_data.row(query);
+                const auto* row = local_data.postingRanks(query);
                 for (uint32_t bin = 0; bin < data.bins; ++bin) {
-                    auto posting = radix.lookup(views[bin], bin, row[bin]);
-                    if (!posting.size) continue;
+                    auto posting = views[bin].posting(row[bin]);
+                    if (posting.data[0] >= query) continue;
                     posting.size = std::lower_bound(posting.data, posting.data + posting.size, query) - posting.data;
                     if (posting.size) { w.order.push_back(posting); postings += posting.size; }
                 }
@@ -239,10 +210,13 @@ std::vector<uint32_t> connectedComponents(const Prepared& prepared, int threads,
                         components.join(query, target);
                     }
                 } else {
-                    std::sort(w.order.begin(), w.order.end(), [](const Posting& a, const Posting& b) { return a.size < b.size; });
                     // A previously unseen target can match at most the suffix
                     // bins. Once fewer than required remain, it cannot qualify.
                     const size_t prefix = w.order.size() - required + 1;
+                    // Only the size of the omitted suffix matters. Partition
+                    // the cheap postings into the prefix without sorting them.
+                    std::nth_element(w.order.begin(), w.order.begin() + prefix, w.order.end(),
+                                     [](const Posting& a, const Posting& b) { return a.size < b.size; });
                     for (size_t p = 0; p < prefix; ++p) {
                         const auto posting = w.order[p];
                         for (size_t j = 0; j < posting.size; ++j) {

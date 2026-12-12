@@ -160,8 +160,7 @@ size_t mappingLimit() {
     std::istringstream in(read("/proc/sys/vm/max_map_count")); in >> value;
     return value;
 }
-size_t workerNode(size_t worker, size_t team, const std::vector<Node>& nodes) {
-    if (nodes.empty() || !team || worker >= team) throw std::invalid_argument("Invalid NUMA worker assignment");
+static std::vector<size_t> workerCounts(size_t team, const std::vector<Node>& nodes) {
     const size_t used = std::min(team, nodes.size());
     size_t cpus = 0;
     for (size_t n = 0; n < used; ++n) {
@@ -189,11 +188,35 @@ size_t workerNode(size_t worker, size_t team, const std::vector<Node>& nodes) {
         if (total < team) { ++quota[best]; ++total; }
         else { --quota[best]; --total; }
     }
-    for (size_t n = 0; n < used; ++n) {
+    return quota;
+}
+
+size_t workerNode(size_t worker, size_t team, const std::vector<Node>& nodes) {
+    if (nodes.empty() || worker >= team) throw std::invalid_argument("Invalid NUMA worker assignment");
+    const auto quota = workerCounts(team, nodes);
+    for (size_t n = 0; n < quota.size(); ++n) {
         if (worker < quota[n]) return n;
         worker -= quota[n];
     }
-    return used - 1;
+    return quota.size() - 1;
+}
+
+// Divide each node into disjoint CPU sets. Leave the scheduler a choice
+// of cores inside each set, especially when other pipeline work overlaps.
+std::vector<Node> workerPlaces(size_t team, const std::vector<Node>& nodes) {
+    if (nodes.size() < 2 || team < nodes.size()) return {};
+    const auto count = workerCounts(team, nodes);
+    std::vector<Node> places;
+    for (size_t n = 0; n < nodes.size(); ++n) {
+        const auto& cpus = nodes[n].cpus;
+        if (count[n] > cpus.size()) return {};
+        for (size_t i = 0; i < count[n]; ++i) {
+            const auto first = cpus.begin() + cpus.size() * i / count[n];
+            const auto last = cpus.begin() + cpus.size() * (i+1) / count[n];
+            places.push_back({nodes[n].id, {first, last}, 0});
+        }
+    }
+    return places;
 }
 
 Affinity::Affinity(const Node* node) noexcept {

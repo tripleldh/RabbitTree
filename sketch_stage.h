@@ -14,9 +14,9 @@ namespace rabbit_tree {
 
 struct Samples { std::vector<std::string> paths, labels; };
 
-// A tab-separated table with `taxon` and `path` columns; relative paths are
-// taken from the directory of the table. At least four assemblies.
-Samples read_samples(const std::string& manifest);
+// Each file represents one assembly, including all of its contigs.
+enum class SampleInput { manifest, list, list_or_directory };
+Samples read_samples(const std::string& path, SampleInput kind = SampleInput::manifest);
 
 struct SketchSettings {
     std::string dnj = "ccphylo";
@@ -28,7 +28,7 @@ struct SketchSettings {
 
 struct Grouping {
     uint32_t groups = 0;
-    std::vector<uint32_t> component;         // of every assembly, manifest order
+    std::vector<uint32_t> component;         // of every assembly, input order
     std::vector<uint32_t> representatives;   // one assembly per group, ascending
     size_t groups_with_subtrees = 0, largest_group = 0;
 };

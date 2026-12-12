@@ -8,10 +8,12 @@
 #include "sketch_store.h"
 
 #include <array>
+#include <cctype>
 #include <chrono>
 #include <filesystem>
 #include <numeric>
-#include <set>
+#include <unordered_map>
+#include <unordered_set>
 
 namespace fs = std::filesystem;
 
@@ -32,12 +34,36 @@ std::vector<std::string> fields(std::string line) {
     }
 }
 
+bool label_character(unsigned char c) {
+    return std::isalnum(c) || c == '_' || c == '-' || c == '.';
+}
+
+// Derive labels from the user-visible file name, before resolving symlinks.
+std::string assembly_name(fs::path file, bool require_fasta_suffix) {
+    file = file.filename();
+    auto suffix = [&] {
+        std::string ext = file.extension().string();
+        for (char& c : ext) c = char(std::tolower(static_cast<unsigned char>(c)));
+        return ext;
+    };
+    if (suffix() == ".gz") file = file.stem();
+    const auto ext = suffix();
+    if (ext == ".fa" || ext == ".fna" || ext == ".fasta" || ext == ".fas" || ext == ".fsa")
+        file = file.stem();
+    else if (require_fasta_suffix) return {};
+    std::string name = file.string();
+    for (char& c : name) if (!label_character(c)) c = '_';
+    return name;
+}
+
 void dnj(const std::string& program, const fs::path& matrix, const fs::path& tree, const fs::path& log, int threads) {
     Command command;
     command.arguments = {program, "tree", "-m", "dnj", "-t", std::to_string(threads), "-i", matrix.string(), "-o", tree.string()};
     command.output = log.string();
     try { run_command(command); }
-    catch (const std::exception& error) { throw std::runtime_error(std::string("DNJ failed: ") + error.what()); }
+    catch (const std::exception& error) {
+        throw std::runtime_error(std::string("DNJ failed: ") + error.what() + ". Check the CCPhylo executable (--dnj).");
+    }
     fs::remove(log);
 }
 
@@ -67,34 +93,75 @@ struct Phases {
 
 }  // namespace
 
-Samples read_samples(const std::string& manifest_path) {
-    const fs::path manifest(manifest_path);
-    std::ifstream input(manifest);
-    std::string line;
-    if (!std::getline(input, line)) throw std::runtime_error("Cannot read manifest: " + manifest.string());
-    auto header = fields(line);
-    auto column = [&](const std::string& key) -> size_t {
-        auto it = std::find(header.begin(), header.end(), key);
-        if (it == header.end()) throw std::runtime_error("Missing manifest column: " + key);
-        return size_t(it - header.begin());
-    };
-    const size_t name_col = column("taxon"), path_col = column("path");
+Samples read_samples(const std::string& path, SampleInput kind) {
+    const fs::path source(path);
     Samples data;
-    std::set<std::string> unique;
-    while (std::getline(input, line)) {
-        if (line.empty() || line == "\r") continue;
-        auto row = fields(line);
-        if (std::max(name_col, path_col) >= row.size()) throw std::runtime_error("Truncated manifest row");
-        const auto& name = row[name_col];
-        if (name.empty() || !unique.insert(name).second || !std::all_of(name.begin(), name.end(),
-            [](unsigned char c) { return std::isalnum(c) || c == '_' || c == '-' || c == '.'; }))
-            throw std::runtime_error("Invalid or duplicate sample label: " + name);
-        if (row[path_col].empty()) throw std::runtime_error("Missing FASTA path for " + name);
-        data.labels.push_back(name);
-        data.paths.push_back(fs::canonical(manifest.parent_path() / row[path_col]).string());
+    std::unordered_map<std::string, size_t> names;
+    std::unordered_set<std::string> files;
+    auto add = [&](const fs::path& file, std::string name) {
+        if (!fs::is_regular_file(file)) throw std::runtime_error("Missing FASTA file: " + file.string());
+        auto resolved = fs::canonical(file).string();
+        if (resolved.find_first_of("\t\r\n") != std::string::npos)
+            throw std::runtime_error("Cannot write a tab or newline in a FASTA path: " + resolved);
+        if (kind == SampleInput::manifest) {
+            if (name.empty() || !std::all_of(name.begin(), name.end(), label_character) || !names.emplace(name, 1).second)
+                throw std::runtime_error("Invalid or duplicate sample label: " + name);
+        } else {
+            if (!files.insert(resolved).second) throw std::runtime_error("Repeated FASTA file: " + resolved);
+            const auto inserted = names.emplace(name, 1);
+            if (!inserted.second) {
+                const std::string base = name;
+                auto& count = inserted.first->second;
+                do { name = base + "_" + std::to_string(++count); } while (!names.emplace(name, 1).second);
+            }
+        }
+        data.labels.push_back(std::move(name));
+        data.paths.push_back(std::move(resolved));
+    };
+    if (fs::is_directory(source)) {
+        if (kind != SampleInput::list_or_directory)
+            throw std::invalid_argument("For a FASTA directory use -i DIR without -l or --manifest");
+        std::vector<fs::path> entries;
+        for (const auto& item : fs::directory_iterator(source))
+            if (!assembly_name(item.path(), true).empty() && item.is_regular_file()) entries.push_back(item.path());
+        std::sort(entries.begin(), entries.end());
+        for (const auto& file : entries) add(file, assembly_name(file, true));
+    } else {
+        std::ifstream input(source);
+        if (!input) throw std::runtime_error("Cannot read input: " + path);
+        std::string line;
+        if (kind == SampleInput::manifest) {
+            if (!std::getline(input, line)) throw std::runtime_error("Empty manifest: " + path);
+            const auto header = fields(line);
+            auto column = [&](const std::string& key) -> size_t {
+                auto it = std::find(header.begin(), header.end(), key);
+                if (it == header.end()) throw std::runtime_error("Missing manifest column: " + key);
+                return size_t(it - header.begin());
+            };
+            const size_t name_col = column("taxon"), path_col = column("path");
+            while (std::getline(input, line)) {
+                if (line.empty() || line == "\r") continue;
+                auto row = fields(line);
+                if (std::max(name_col, path_col) >= row.size()) throw std::runtime_error("Truncated manifest row");
+                if (row[path_col].empty()) throw std::runtime_error("Missing FASTA path for " + row[name_col]);
+                add(source.parent_path() / row[path_col], row[name_col]);
+            }
+        } else {
+            if (input.peek() == 0x1f || input.peek() == '>')
+                throw std::invalid_argument("Use -i with a directory or a plain path list. Each FASTA file is one assembly.");
+            while (std::getline(input, line)) {
+                const auto start = line.find_first_not_of(" \t\r");
+                if (start == std::string::npos || line[start] == '#') continue;
+                const auto file = line.substr(start, line.find_last_not_of(" \t\r") - start + 1);
+                if (file.find('\t') != std::string::npos)
+                    throw std::invalid_argument("Expected one FASTA path per line. For a taxon/path table use --manifest.");
+                add(source.parent_path() / file, assembly_name(file, false));
+            }
+        }
+        if (!input.eof() || input.bad()) throw std::runtime_error("Error reading input: " + path);
     }
-    if (!input.eof() || data.labels.size() < 4 || data.labels.size() > INT_MAX)
-        throw std::runtime_error("Expected at least four assemblies and a readable manifest");
+    if (data.labels.size() < 4 || data.labels.size() > INT_MAX)
+        throw std::runtime_error("Expected at least four assemblies, found " + std::to_string(data.labels.size()));
     return data;
 }
 

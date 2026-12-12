@@ -35,14 +35,18 @@
 
 #include <chrono>
 #include <cmath>
+#include <cstdlib>
 #include <exception>
 #include <filesystem>
+#include <fstream>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <vector>
 #include <omp.h>
+#include <unistd.h>
 #if defined(__linux__)
 #include <sys/prctl.h>
 #endif
@@ -54,21 +58,51 @@ using Clock = std::chrono::steady_clock;
 namespace {
 
 struct Options {
-    fs::path manifest, output, library;
+    fs::path input, output, library;
+    SampleInput input_kind = SampleInput::list_or_directory;
     std::string dnj;
     int threads = 128, refine_threads = 0;
     double dp_memory_gib = 24;
 };
 
 const char* const usage =
-    "rabbittree --manifest taxa.tsv --output NEW_DIR --dnj CCPHYLO [options]\n"
-    "  --manifest FILE          Tab-separated table with taxon and path columns (at least four assemblies)\n"
-    "  --output DIR             New output directory; the tree is DIR/tree.nwk, the record of the run DIR/metrics.json\n"
-    "  --dnj FILE               CCPhylo executable (distance trees)\n"
-    "  --threads N              (128)\n"
+    "rabbittree -i genomes.list -o NEW_DIR [-t 128]\n"
+    "rabbittree -i FASTA_DIR -o NEW_DIR [options]\n"
+    "rabbittree --manifest taxa.tsv -o NEW_DIR [options]\n"
+    "  At least four FASTA files, one assembly per file (plain or gzip).\n"
+    "  -i, --input PATH         One FASTA path per line or a directory of FASTA files\n"
+    "  -l, --list [FILE]        Explicit list mode, as in -l -i genomes.list or --list genomes.list\n"
+    "  --manifest FILE          Tab-separated taxon/path table for custom leaf labels\n"
+    "  -o, --output DIR         New directory for tree.nwk and metrics.json\n"
+    "  -t, --threads N          Worker threads (128)\n"
+    "  --dnj FILE               CCPhylo executable (default: ccphylo beside rabbittree or on PATH)\n"
     "  --dp-memory-gib X        Working-set budget for concurrent marker searches (24 GiB)\n"
     "  --refine-threads N       Threads of the likelihood refinement (default: min(threads, 64))\n"
     "  --library DIR            Marker library (default: markers/bac31 beside the executable)\n";
+
+// Check the distance backend before spending time on FASTA and marker scans.
+std::string find_dnj(const fs::path& sibling_dir, const std::string& requested) {
+    const auto executable = [](const fs::path& file) {
+        std::error_code ec;
+        return fs::is_regular_file(file, ec) && access(file.c_str(), X_OK) == 0;
+    };
+    const fs::path name = requested.empty() ? "ccphylo" : requested;
+    if (name.has_parent_path()) {
+        if (executable(name)) return name.string();
+    } else {
+        if (requested.empty() && !sibling_dir.empty() && executable(sibling_dir / name))
+            return (sibling_dir / name).string();
+        if (const char* env = std::getenv("PATH")) {
+            std::istringstream paths(env);
+            std::string dir;
+            while (std::getline(paths, dir, ':')) {
+                const auto file = fs::path(dir.empty() ? "." : dir) / name;
+                if (executable(file)) return file.string();
+            }
+        }
+    }
+    throw std::invalid_argument("Cannot find executable " + name.string() + ". Specify --dnj /path/to/ccphylo.");
+}
 
 Options options(int argc, char** argv) {
     Options o;
@@ -81,13 +115,28 @@ Options options(int argc, char** argv) {
     for (int i = 1; i < argc; ++i) {
         const std::string key = argv[i];
         if (key == "--help" || key == "-h") { std::cout << usage; std::exit(0); }
+        if (key == "--list" || key == "-l") {
+            if (o.input_kind == SampleInput::manifest) throw std::invalid_argument("Cannot combine -l and --manifest");
+            o.input_kind = SampleInput::list;
+            if (i + 1 < argc && argv[i+1][0] != '-') {
+                if (!o.input.empty()) throw std::invalid_argument("Specify only one input");
+                o.input = argv[++i];
+            }
+            continue;
+        }
         if (++i >= argc) throw std::invalid_argument("Missing argument for " + key);
         const std::string value = argv[i];
-        if (key == "--manifest") o.manifest = value;
-        else if (key == "--output") o.output = value;
+        if (key == "--manifest" || key == "--input" || key == "-i") {
+            if (!o.input.empty()) throw std::invalid_argument("Specify only one input");
+            if (key == "--manifest") {
+                if (o.input_kind == SampleInput::list) throw std::invalid_argument("Cannot combine -l and --manifest");
+                o.input_kind = SampleInput::manifest;
+            }
+            o.input = value;
+        } else if (key == "--output" || key == "-o") o.output = value;
         else if (key == "--dnj") o.dnj = value;
         else if (key == "--library") o.library = value;
-        else if (key == "--threads") o.threads = integer(key, value);
+        else if (key == "--threads" || key == "-t") o.threads = integer(key, value);
         else if (key == "--refine-threads") o.refine_threads = integer(key, value);
         else if (key == "--dp-memory-gib") {
             size_t used = 0;
@@ -95,16 +144,15 @@ Options options(int argc, char** argv) {
             if (used != value.size() || value.empty()) throw std::invalid_argument("Invalid number for " + key + ": " + value);
         } else throw std::invalid_argument("Unknown option: " + key);
     }
-    if (o.manifest.empty() || o.output.empty() || o.dnj.empty()) throw std::invalid_argument("--manifest, --output and --dnj are required. See --help.");
+    if (o.input.empty() || o.output.empty()) throw std::invalid_argument("Specify -i or --manifest, and -o. See --help.");
     if (o.threads < 1) throw std::invalid_argument("--threads must be positive");
     if (o.refine_threads < 0 || o.refine_threads > 1024)
         throw std::invalid_argument("Invalid refinement thread count");
     if (!std::isfinite(o.dp_memory_gib) || o.dp_memory_gib <= 0) throw std::invalid_argument("Positive finite DP memory budget required");
-    if (o.library.empty()) {
-        std::error_code error;
-        const fs::path self = fs::read_symlink("/proc/self/exe", error);
-        o.library = (error ? fs::path(".") : self.parent_path()) / "markers" / "bac31";
-    }
+    std::error_code error;
+    const fs::path self = fs::read_symlink("/proc/self/exe", error);
+    if (o.library.empty()) o.library = (error ? fs::path(".") : self.parent_path()) / "markers" / "bac31";
+    o.dnj = find_dnj(self.parent_path(), o.dnj);
     return o;
 }
 
@@ -134,9 +182,17 @@ int run(const Options& o) {
     const auto started = Clock::now();
     auto since = [](Clock::time_point from) { return std::chrono::duration<double>(Clock::now() - from).count(); };
     const int refine_threads = o.refine_threads ? o.refine_threads : std::min(o.threads, 64);
-    const Samples samples = read_samples(o.manifest.string());
+    const Samples samples = read_samples(o.input.string(), o.input_kind);
     const fs::path out = o.output;
     if (!fs::create_directory(out)) throw std::runtime_error("Output directory already exists: " + out.string());
+    if (o.input_kind != SampleInput::manifest) {
+        std::ofstream table(out / "samples.tsv");
+        table << "taxon\tpath\n";
+        for (size_t i = 0; i < samples.labels.size(); ++i)
+            table << samples.labels[i] << '\t' << samples.paths[i] << '\n';
+        table.close();
+        if (!table) throw std::runtime_error("Cannot write samples.tsv");
+    }
     SketchSettings sketch_settings;
     sketch_settings.dnj = o.dnj;
     sketch_settings.threads = o.threads;

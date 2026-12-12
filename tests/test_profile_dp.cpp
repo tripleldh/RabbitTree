@@ -1,5 +1,6 @@
 // Compare every live DP cell against the unmodified HMMER 3.4 static library.
 #include "vendor/hmmer34/seed_scan.h"
+#include "vendor/hmmer34/viterbi_scan.h"
 #include <cstdlib>
 #include <cstring>
 #include <iostream>
@@ -21,6 +22,7 @@ int rt_domain_forward(const ESL_DSQ*, int, const P7_OPROFILE*, P7_OMX*, float*);
 int rt_domain_backward(const ESL_DSQ*, int, const P7_OPROFILE*, P7_OMX*, P7_OMX*, float*);
 int rt_domain_compact_alignment(const P7_OPROFILE*, P7_OMX*, P7_OMX*, float*);
 int rt_domain_trace(const P7_OPROFILE*, P7_OMX*, P7_OMX*, P7_TRACE*);
+int rt_domain_samples(P7_DOMAINDEF*, const P7_OPROFILE*, const P7_OMX*, int, int);
 }
 
 template<auto Destroy, class T> static auto own(T* object) {
@@ -42,6 +44,31 @@ static void compare(const P7_OMX& ref, const P7_OMX& test, bool parser, float a,
         if (std::memcmp(&ref.xmx[i*p7X_NXCELLS], &test.xmx[i*p7X_NXCELLS], p7X_NXCELLS * sizeof(float)))
             throw std::runtime_error(std::string(stage) + " specials at row " + std::to_string(i));
     }
+}
+
+// Compare every sampled domain before clustering, including RNG consumption.
+static void check_samples(const P7_OPROFILE* om, const ESL_DSQ* seq, const P7_OMX* fwd) {
+    auto reference = own<esl_randomness_Destroy>(esl_randomness_Create(123));
+    auto rng = own<esl_randomness_Destroy>(esl_randomness_Create(123));
+    auto ddef = own<p7_domaindef_Destroy>(p7_domaindef_Create(rng.get()));
+    auto trace = own<p7_trace_Destroy>(p7_trace_Create());
+    const int first = 37;
+    ok(rt_domain_samples(ddef.get(), om, fwd, first, fwd->L));
+    int count = 0;
+    for (int t = 0; t < ddef->nsamples; ++t) {
+        ok(p7_StochasticTrace(reference.get(), seq, fwd->L, om, fwd, trace.get()));
+        ok(p7_trace_Index(trace.get()));
+        for (int j = 0; j < trace->ndom; ++j) {
+            if (count >= ddef->sp->n) throw std::runtime_error("Missing sampled domain");
+            const auto& d = ddef->sp->sp[count++];
+            if (d.idx != t || d.i != first - 1 + trace->sqfrom[j] || d.j != first - 1 + trace->sqto[j] ||
+                d.k != trace->hmmfrom[j] || d.m != trace->hmmto[j])
+                throw std::runtime_error("Sampled domain mismatch");
+        }
+        ok(p7_trace_Reuse(trace.get()));
+    }
+    if (count != ddef->sp->n || esl_random(reference.get()) != esl_random(rng.get()))
+        throw std::runtime_error("Unexpected domain count or random stream");
 }
 
 static void run(ESL_RANDOMNESS* rng, const ESL_ALPHABET* abc, const P7_BG* bg, int width, int length, bool long_deletions, bool matched = false) {
@@ -94,6 +121,7 @@ static void run(ESL_RANDOMNESS* rng, const ESL_ALPHABET* abc, const P7_BG* bg, i
         ok((parser ? p7_ForwardParser : p7_Forward)(seq.data(), length, om.get(), f.get(), &s1));
         ok((parser ? rt_ForwardParser : rt_Forward)(seq.data(), length, om.get(), g.get(), &s2));
         compare(*f, *g, parser, s1, s2, "forward");
+        if (!parser) check_samples(om.get(), seq.data(), f.get());
         if (matched && !parser) {
             bool sparse_row = false;
             for (int i = 1; i <= length; ++i) if (f->xmx[i*p7X_NXCELLS+p7X_B] == 0.f) {
@@ -205,6 +233,61 @@ static void check_seeds(ESL_RANDOMNESS* rng, const ESL_ALPHABET* abc, P7_BG* bg)
     if (!hits) throw std::runtime_error("Seed test did not exercise extension");
 }
 
+// Check the unmerged Viterbi window stream, including the order of ties.
+// Reconfigure the same profile repeatedly, as in a multi-window batch.
+static void check_viterbi(ESL_RANDOMNESS* rng, const ESL_ALPHABET* abc, P7_BG* bg) {
+    int hits = 0, ties = 0, empty = 0;
+    for (int width : {7, 15, 16, 17, 23, 24, 25, 31, 32, 33, 48, 65, 127, 256, 513, 1025, 3728}) {
+        P7_OPROFILE* profile = nullptr;
+        ok(p7_oprofile_Sample(rng, abc, bg, width, 100, nullptr, nullptr, &profile));
+        auto model = own<p7_oprofile_Destroy>(profile);
+        auto ox = own<p7_omx_Destroy>(p7_omx_Create(width, 0, width));
+        profile->evparam[p7_VLAMBDA] = 0.7f;
+        profile->evparam[p7_VMU] = -5.f;
+        std::vector<ESL_DSQ> seq(2 * width + 3, eslDSQ_SENTINEL);
+        for (size_t i = 1; i + 1 < seq.size(); ++i)
+            seq[i] = i % 19 == 0 ? abc->Kp - 3 : esl_rnd_Roll(rng, abc->K);
+        auto compare_windows = [&](rabbit_tree::ViterbiScan& scan, int n, float filter) {
+            ok(p7_oprofile_ReconfigRestLength(profile, n));
+            P7_HMM_WINDOWLIST a{}, b{};
+            ok(p7_hmmwindow_init(&a));
+            ok(p7_hmmwindow_init(&b));
+            ok(p7_ViterbiFilter_longtarget(seq.data(), n, profile, ox.get(), filter, 0.003, &a));
+            ok(scan.scan(seq.data(), n, ox.get(), filter, 0.003, &b));
+            if (a.count != b.count) throw std::runtime_error("Viterbi hit count mismatch");
+            hits += a.count;
+            empty += !a.count;
+            for (int i = 0; i < a.count; ++i) {
+                const auto& x = a.windows[i];
+                const auto& y = b.windows[i];
+                ties += i && x.n == a.windows[i - 1].n;
+                if (x.n != y.n || x.k != y.k || x.fm_n != y.fm_n || x.score != y.score ||
+                    x.id != y.id || x.length != y.length || x.target_len != y.target_len ||
+                    x.complementarity != y.complementarity)
+                    throw std::runtime_error("Viterbi window or tie order mismatch");
+            }
+            std::free(a.windows);
+            std::free(b.windows);
+        };
+        rabbit_tree::ViterbiScan scan(profile);
+        for (int n : {1, width - 1, width, 2 * width + 1})
+            for (float filter : {-19.f, -10.f, -6.f, 0.f, 10.f})
+                compare_windows(scan, n, filter);
+        // Force long deletion propagation and tied maxima across SIMD lanes.
+        const int stripes = p7O_NQW(width);
+        for (int q = 0; q < stripes; ++q) {
+            profile->twv[7 * stripes + q] = _mm_setzero_si128();
+            profile->twv[7 * q + p7O_BM] = _mm_setzero_si128();
+            for (int b = 0; b < abc->Kp; ++b) profile->rwv[b][q] = _mm_setzero_si128();
+        }
+        profile->ddbound_w = INT16_MAX;
+        rabbit_tree::ViterbiScan tied(profile);
+        compare_windows(tied, 3, -20.f);
+        compare_windows(tied, width, 10.f);
+    }
+    if (!hits || !ties || !empty) throw std::runtime_error("Incomplete Viterbi coverage");
+}
+
 int main() {
     auto rng = own<esl_randomness_Destroy>(esl_randomness_Create(42));
     auto abc = own<esl_alphabet_Destroy>(esl_alphabet_Create(eslDNA));
@@ -218,5 +301,6 @@ int main() {
         for (int length : {1, 2}) run(rng.get(), abc.get(), bg.get(), 9, length, false);
     }
     check_seeds(rng.get(),abc.get(),bg.get());
-    std::cout << "90 seed scans, 50 profiles: Forward/Backward, OA and compact traceback match HMMER bit for bit\n";
+    check_viterbi(rng.get(),abc.get(),bg.get());
+    std::cout << "Seed scans, Viterbi windows, Forward/Backward, sampled domains, OA and compact traceback match HMMER bit for bit\n";
 }

@@ -49,7 +49,6 @@ static const uint8_t BD_ENC_LUT[256] = {
 };
 
 #define BD_ENC(c)    (BD_ENC_LUT[(uint8_t)(c)])
-#define BD_COMP(e)   ((uint8_t)((e) <= 3 ? 3 - (e) : 255))
 #define BD_VALID(e)  ((e) <= 3)
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -130,42 +129,26 @@ void BinDash::update(const char* seq, uint64_t length) {
     if (length < static_cast<uint64_t>(K)) return;
 
     const uint64_t kmer_mask = (K == 32) ? ~0ULL : ((1ULL << (2 * K)) - 1);
-    const uint64_t loc_seed  = seed_;
-    const uint32_t loc_nbins = nbins_;
-
-    uint64_t fwd = 0, rev = 0;
-    int inv = 0;
-
-    for (int k = 0; k < K; ++k) {
-        uint8_t ef = BD_ENC(seq[k]);
-        if (!BD_VALID(ef)) inv++;
-        fwd = (fwd << 2) | (BD_VALID(ef) ? (ef & 3u) : 0u);
-        uint8_t er = BD_VALID(ef) ? BD_COMP(ef) : 0u;
-        rev = (rev >> 2) | (static_cast<uint64_t>(er & 3u) << (2 * (K - 1)));
-    }
-
-    const uint64_t N_body = length - static_cast<uint64_t>(K);
-
-    for (uint64_t i = 0; i <= N_body; ++i) {
-        if (inv == 0) {
-            const uint64_t canonical = (fwd <= rev) ? fwd : rev;
-            uint64_t h = mc::murmur3_fmix(canonical, loc_seed);
-            uint32_t binidx = static_cast<uint32_t>((h >> 32) % loc_nbins);
-            uint64_t value  = mc::murmur3_fmix(h, 0ULL);
-            if (value < signs_[binidx]) {
-                if (signs_[binidx] == UINT64_MAX) ++raw_nonempty_;
-                signs_[binidx] = value;
-            }
-        }
-
-        if (i < N_body) {
-            uint8_t ef_out = BD_ENC(seq[i]);
-            uint8_t ef_in  = BD_ENC(seq[i + K]);
-            if (!BD_VALID(ef_out)) inv--;
-            if (!BD_VALID(ef_in))  inv++;
-            fwd = ((fwd << 2) | (BD_VALID(ef_in) ? (ef_in & 3u) : 0u)) & kmer_mask;
-            uint8_t er_in = BD_VALID(ef_in) ? (BD_COMP(ef_in) & 3u) : 0u;
-            rev = (rev >> 2) | (static_cast<uint64_t>(er_in) << (2 * (K - 1)));
+    const int shift = 2 * (K - 1);
+    const uint32_t bins = nbins_;
+    const bool power_of_two = (bins & (bins - 1)) == 0;
+    uint64_t fwd = 0, rev = 0, valid = 0;
+    // The valid suffix length replaces looking up the departing base.
+    // After K valid bases both words have shifted out any preceding run.
+    for (uint64_t i = 0; i < length; ++i) {
+        const uint8_t base = BD_ENC(seq[i]);
+        if (!BD_VALID(base)) { valid = 0; continue; }
+        fwd = ((fwd << 2) | base) & kmer_mask;
+        rev = (rev >> 2) | (uint64_t(3 - base) << shift);
+        if (++valid < uint64_t(K)) continue;
+        const uint64_t h = mc::murmur3_fmix(std::min(fwd, rev), seed_);
+        const uint32_t high = uint32_t(h >> 32);
+        const uint32_t bin = power_of_two ? high & (bins - 1) : high % bins;
+        const uint64_t value = mc::murmur3_fmix(h, 0ULL);
+        auto& minimum = signs_[bin];
+        if (value < minimum) {
+            raw_nonempty_ += minimum == UINT64_MAX;
+            minimum = value;
         }
     }
 }
@@ -374,5 +357,4 @@ double BinDash::distance(const BinDash& other) const {
 }
 
 #undef BD_ENC
-#undef BD_COMP
 #undef BD_VALID

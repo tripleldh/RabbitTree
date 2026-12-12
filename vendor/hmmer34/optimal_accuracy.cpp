@@ -79,7 +79,8 @@ domain_alignment(const P7_OPROFILE *om, P7_OMX *pp, P7_OMX *ox, float *ret_e)
   DomainRows trace(pp->dpf[0]+(Compact ? 8*Q : 0), Q, Compact ? pp->L : 0);
   // ox holds Forward, pp holds Backward. Decode the specials before OA
   // overwrites Forward. The B posterior is always zero, so its slot can
-  // hold the row scale until the row is consumed and then be restored.
+  // hold the row scale. For compact rows keep it until traceback so
+  // the packed M/I products are read-only throughout the OA pass.
   float scale = 1.0 / pp->xmx[p7X_N];
   for (int state = 0; state < p7X_SCALE; ++state) pp->xmx[state] = 0;
   for (int i = 1; i <= pp->L; ++i) {
@@ -128,7 +129,7 @@ domain_alignment(const P7_OPROFILE *om, P7_OMX *pp, P7_OMX *ox, float *ret_e)
 
       float& bslot = pp->xmx[size_t(i)*p7X_NXCELLS+p7X_B];
       const __m128 weight = _mm_set1_ps(bslot);
-      bslot = 0;
+      if constexpr (!Compact) bslot = 0;
       dcv = infv;
       __m128 ddcarry = infv;
       xEv = infv;
@@ -137,7 +138,7 @@ domain_alignment(const P7_OPROFILE *om, P7_OMX *pp, P7_OMX *ox, float *ret_e)
       mpv = esl_sse_rightshift_ps(MMO(dpp,Q-1), infv);  /* Right shifts by 4 bytes. 4,8,12,x becomes x,4,8,12. */
       dpv = esl_sse_rightshift_ps(DMO(dpp,Q-1), infv);
       ipv = esl_sse_rightshift_ps(IMO(dpp,Q-1), infv);
-      __m128* product = nullptr;
+      const __m128* product = nullptr;
       auto advance = [&](int begin, int end, auto dense) {
         for (int q = begin; q < end; ++q) {
 	  // Decode the M/I posteriors where OA immediately consumes them.
@@ -145,8 +146,8 @@ domain_alignment(const P7_OPROFILE *om, P7_OMX *pp, P7_OMX *ox, float *ret_e)
           if constexpr (Compact) {
               if (q % DomainRows::step == 0) product = trace.get(i,q/DomainRows::step);
               if (product) {
-                  post_m = product[0] = _mm_mul_ps(product[0],weight);
-                  post_i = product[1] = _mm_mul_ps(product[1],weight);
+                  post_m = _mm_mul_ps(product[0], weight);
+                  post_i = _mm_mul_ps(product[1], weight);
                   product += 2;
               } else {
                   post_m = post_i = zerov;
@@ -245,15 +246,17 @@ extern "C" int rt_domain_compact_alignment(const P7_OPROFILE* om, P7_OMX* pp, P7
 extern "C" int rt_domain_trace(const P7_OPROFILE* om, P7_OMX* pp, P7_OMX* ox, P7_TRACE* tr) {
     // HMMER selects the path from OA and the posterior specials. M/I probabilities
     // only annotate that path. Give the walk valid rows, then restore each
-    // M/I annotation from the packed posterior matrix.
+    // M/I annotation from the packed products and the saved row scale.
     P7_OMX view = *pp;
     view.dpf = ox->dpf;
     const int status = p7_OATrace(om, &view, ox, tr);
     if (status != eslOK) return status;
     const int Q = p7O_NQF(om->M);
     const DomainRows post(pp->dpf[0]+8*Q,Q,pp->L);
-    for (int z = 0; z < tr->N; ++z)
-        if (tr->st[z] == p7T_M || tr->st[z] == p7T_I)
-            tr->pp[z] = post.posterior(tr->i[z], tr->k[z], tr->st[z] == p7T_I);
+    for (int z = 0; z < tr->N; ++z) {
+        if (tr->st[z] != p7T_M && tr->st[z] != p7T_I) continue;
+        const int i = tr->i[z];
+        tr->pp[z] = post.product(i, tr->k[z], tr->st[z] == p7T_I) * pp->xmx[size_t(i)*p7X_NXCELLS + p7X_B];
+    }
     return eslOK;
 }

@@ -10,6 +10,7 @@ int rt_domain_forward(const ESL_DSQ*, int, const P7_OPROFILE*, P7_OMX*, float*);
 int rt_domain_backward(const ESL_DSQ*, int, const P7_OPROFILE*, P7_OMX*, P7_OMX*, float*);
 int rt_domain_compact_alignment(const P7_OPROFILE*, P7_OMX*, P7_OMX*, float*);
 int rt_domain_trace(const P7_OPROFILE*, P7_OMX*, P7_OMX*, P7_TRACE*);
+int rt_domain_samples(P7_DOMAINDEF*, const P7_OPROFILE*, const P7_OMX*, int, int);
 /* Only long-target domains finish with traceback. Other consumers can still
  * request the dense posterior matrix for null2 expectation. */
 #define p7_omx_GrowTo(ox,m,l,x) do { \

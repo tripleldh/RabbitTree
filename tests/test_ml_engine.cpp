@@ -252,7 +252,7 @@ static std::vector<double> probe(const Patterns& patterns, const Model& model, c
         }
     }
     const auto mid = engine.midpoints();
-    SprScanner<S, SP> scanner(engine, 3); tested = 0;
+    SprScanner<S, SP> scanner(engine, 3, local); tested = 0;
     for (size_t e = 0; e < engine.g.edges.size() && tested < 8; ++e) for (int s : {engine.g.edges[e].u, engine.g.edges[e].v}) {
         SprMove m = scanner.scan(int(e), s, mid);
         if (m.target_edge < 0) continue;

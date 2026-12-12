@@ -61,7 +61,7 @@ public:
             }
         }
     }
-    float posterior(int i, int k, bool insert) const {
+    float product(int i, int k, bool insert) const {
         const int q = (k-1) % stripes;
         const auto* row = get(i, q/step);
         if (!row) return 0;

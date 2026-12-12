@@ -2,9 +2,12 @@
 #include "backbone_selection.h"
 #include "flank_sketch.h"
 #include "group_trees.h"
+#include "numa_locality.h"
 #include "placement.h"
+#include "sketch_stage.h"
 #include "sketch_store.h"
 
+#include <filesystem>
 #include <random>
 #include <set>
 
@@ -12,6 +15,54 @@ using namespace rabbit_tree;
 
 static void require(bool condition, const char* message) {
     if (!condition) throw std::runtime_error(message);
+}
+
+static void check_worker_places() {
+    using namespace rabbit_numa;
+    const std::vector<Node> nodes{{2, {1, 4, 7, 12}}, {5, {18}}, {9, {27, 33, 52}}};
+    const auto places = workerPlaces(5, nodes);
+    require(places.size() == 5, "Missing worker CPU set");
+    std::vector<int> cpus;
+    for (size_t i = 0; i < places.size(); ++i) {
+        const auto& node = nodes[workerNode(i, places.size(), nodes)];
+        const auto& place = places[i];
+        require(place.id == node.id && !place.cpus.empty(), "Worker assigned to the wrong NUMA node");
+        cpus.insert(cpus.end(), place.cpus.begin(), place.cpus.end());
+    }
+    require(cpus == std::vector<int>({1, 4, 7, 12, 18, 27, 33, 52}), "CPU sets overlap or omit allowed CPUs");
+    require(workerPlaces(9, nodes).empty(), "Oversubscribed team must use default scheduling");
+    require(workerPlaces(2, {nodes[0]}).empty(), "Single node must use default scheduling");
+    require(workerPlaces(2, {}).empty(), "No NUMA topology must use default scheduling");
+}
+
+static void check_inputs(const std::string& scratch_dir) {
+    namespace fs = std::filesystem;
+    const auto base = fs::path(scratch_dir), dir = base / "assemblies";
+    fs::create_directories(dir / "nested");
+    for (auto file : {"a.FNA", "b.fa", "c strain.fasta", "d.fna.gz", "x.faa", "nested/extra.fa"})
+        std::ofstream(dir / file) << ">one\nACGTA\n>two\nACGTA\n";
+    const auto list = (base / "genomes.list").string();
+    std::ofstream(list) << "# Example\r\nassemblies/d.fna.gz\r\n\nassemblies/a.FNA\nassemblies/b.fa\nassemblies/c strain.fasta\n";
+    const auto files = read_samples(list, SampleInput::list);
+    const auto sorted = read_samples(dir.string(), SampleInput::list_or_directory);
+    require(files.labels == std::vector<std::string>({"d","a","b","c_strain"}), "List order or labels changed");
+    require(sorted.labels == std::vector<std::string>({"a","b","c_strain","d"}), "Directory selection or order changed");
+    require(files.paths[0] == sorted.paths[3] && files.paths == read_samples(list, SampleInput::list_or_directory).paths,
+            "Relative list paths must resolve from the list directory");
+    const auto manifest = (base / "taxa.tsv").string();
+    std::ofstream(manifest) << "path\ttaxon\nassemblies/a.FNA\tone\nassemblies/b.fa\ttwo\n"
+                               "assemblies/c strain.fasta\tthree\nassemblies/d.fna.gz\tfour\n";
+    const auto named = read_samples(manifest);
+    require(named.paths == sorted.paths && named.labels[2] == "three", "Explicit manifest lost its names or paths");
+    std::ofstream(dir / "a.fa") << ">x\nACGTA\n";
+    require(read_samples(dir.string(), SampleInput::list_or_directory).labels[1] == "a_2", "Ambiguous leaf names");
+    for (const auto* bad : {"assemblies/a.FNA\n", "missing.fna\n"}) {
+        std::ofstream(list, std::ios::app) << bad;
+        bool rejected = false;
+        try { read_samples(list, SampleInput::list); } catch (const std::runtime_error&) { rejected = true; }
+        require(rejected, "Accepted a repeated or missing FASTA file");
+        fs::resize_file(list, fs::file_size(list) - std::string(bad).size());
+    }
 }
 
 static std::string reverse_complement(std::string seq) {
@@ -379,6 +430,51 @@ static void check_core_flanks(const std::string& scratch_dir) {
     }
 }
 
+// Compare the in-place posting ranks with equality of the packed 16-bit
+// values. Feed the builder out of order, with repeated signatures, mixed
+// case, ambiguous bases, contig breaks and both bin addressing paths.
+static void check_posting_ranks() {
+    constexpr uint32_t n = 17;
+    std::mt19937 random(8404);
+    for (uint32_t groups : {2u, 3u}) for (int k : {1, 19, 32}) {
+        const uint32_t bins = groups * 64;
+        rabbit_bindash::Builder builder(n, bins, k, 73);
+        Sketch::BinDash current(groups, k, 16, 73);
+        std::vector<Sketch::BinDash> reference(n, current);
+        for (uint32_t turn = 0; turn < n; ++turn) {
+            const uint32_t id = turn * 7 % n;
+            for (size_t len : {size_t(8), size_t(350), size_t(70)}) {
+                std::string seq(len, 'a');
+                if (id % 4) for (char& c : seq) c = "ACGTacgt"[random() % 8];
+                seq[len/2] = 'N';
+                current.update(seq.data(), seq.size());
+                for (size_t start = 0; start + k <= len; ++start)
+                    if (seq.substr(start, k).find('N') == std::string::npos)
+                        reference[id].update(seq.data() + start, k);
+            }
+            require(current.getRawNonempty() == reference[id].getRawNonempty(), "BinDash occupancy changed");
+            reference[id].finalize();
+            builder.finishSketch(current, id);
+        }
+        auto prepared = builder.finish(3);
+        for (uint32_t id = 0; id < n; ++id) {
+            const auto& packed = reference[id].packedSignatures();
+            require(std::equal(packed.begin(), packed.end(), prepared->data.signatures(id)), "BinDash rolling hash changed");
+            const auto* ranks = prepared->data.postingRanks(id);
+            for (uint32_t bin = 0; bin < bins; ++bin) {
+                const auto list = prepared->index.binView(bin).posting(ranks[bin]);
+                size_t pos = 0;
+                for (uint32_t j = 0; j < n; ++j)
+                    if (reference[id].getBinValue(bin) == reference[j].getBinValue(bin)) {
+                        require(pos < list.size && list.data[pos] == j, "Wrong posting member or order");
+                        ++pos;
+                    }
+                require(pos == list.size, "Spurious BinDash posting");
+            }
+        }
+    }
+}
+
 static void check_outgroups(const std::string& dir) {
     constexpr uint32_t bins = 64;
     std::mt19937 random(8403);
@@ -558,12 +654,15 @@ static void check_group_trees(const std::string& scratch_dir) {
 
 int main(int argc, char** argv) {
     if (argc != 2) return 2;
+    check_worker_places();
+    check_inputs(argv[1]);
     check_group_trees(argv[1]);
     check_alignment_evidence(argv[1]);
     check_windows();
     check_window_visitor();
     check_core_key_index();
     check_core_flanks(argv[1]);
+    check_posting_ranks();
     check_outgroups(argv[1]);
     check_selection();
     check_placement(argv[1]);

@@ -87,7 +87,10 @@ template<int S, int SP>
 class SprScanner {
 public:
     using Eng = Engine<S, SP>; using Vec = typename Eng::Vec; using Ref = typename Eng::Ref; using Pre = typename Eng::Pre;
-    SprScanner(const Eng& engine, int radius) : eng_(engine), radius_(radius), incoming_(radius + 1), joint_(radius + 1) {}
+    SprScanner(const Eng& engine, int radius, typename Eng::Local& local)
+        : eng_(engine), radius_(radius), local_(local), incoming_(local.T), joint_(radius), projected_(local.projected[0]) {
+        if (int(incoming_.size()) < radius) incoming_.resize(radius);
+    }
 
     // Best lazy insertion of one pruned subtree within the radius.
     SprMove scan(int prune_edge, int subtree_node, const typename Eng::Midpoints& mid) {
@@ -136,14 +139,17 @@ public:
         const int x = m.path.back(), y = g.other(m.target_edge, x);
         const Ref far = eng_.view(m.target_edge, y, far_), subtree = eng_.view(m.prune_edge, m.subtree_node, subtree_);
         m.near_node = x; m.h_near = m.h_far = std::max(kMinLength, g.edges[m.target_edge].length / 2); m.pendant = g.edges[m.prune_edge].length;
-        Vec& A = half_a_; Vec& B = half_b_; Vec& C = third_;
+        // Only incoming_[0] is needed for the path replay. The other
+        // three NNI buffers and the joint-product scratch are free here.
+        Vec& A = incoming_[1]; Vec& B = incoming_[2]; Vec& C = incoming_[3];
+        Vec& joined = local_.transported.middle;
         eng_.transport(M.ref(), m.h_near, A, local_); eng_.transport(far, m.h_far, B, local_);
         for (int pass = 0; pass < passes; ++pass) {
-            eng_.product(A, B, joined_); eng_.coefficients(subtree, joined_.ref(), local_.coef);
+            eng_.product(A, B, joined); eng_.coefficients(subtree, joined.ref(), local_.coef);
             m.pendant = local_.coef.fit(m.pendant).first; eng_.transport(subtree, m.pendant, C, local_);
-            eng_.product(C, B, joined_); eng_.coefficients(M.ref(), joined_.ref(), local_.coef);
+            eng_.product(C, B, joined); eng_.coefficients(M.ref(), joined.ref(), local_.coef);
             m.h_near = local_.coef.fit(m.h_near).first; eng_.transport(M.ref(), m.h_near, A, local_);
-            eng_.product(C, A, joined_); eng_.coefficients(far, joined_.ref(), local_.coef);
+            eng_.product(C, A, joined); eng_.coefficients(far, joined.ref(), local_.coef);
             auto fitted = local_.coef.fit(m.h_far); m.h_far = fitted.first; m.likelihood = fitted.second;
             if (pass + 1 < passes) eng_.transport(far, m.h_far, B, local_);
         }
@@ -152,11 +158,11 @@ public:
 
 private:
     const Eng& eng_; int radius_;
-    typename Eng::Local local_;
-    std::vector<Vec> incoming_; // message carried to the near end of the edges at each depth
+    typename Eng::Local& local_;
+    std::vector<Vec>& incoming_; // message carried to the near end of the edges at each depth
     std::vector<typename Eng::JointRows> joint_;
-    Vec here_, third_, half_a_, half_b_, joined_, far_, subtree_; // refine only
-    typename Eng::Projection projected_; const uint8_t* tip_codes_ = nullptr; double pendant_ = 0;
+    Vec here_, far_, subtree_; // refine only
+    typename Eng::Projection& projected_; const uint8_t* tip_codes_ = nullptr; double pendant_ = 0;
     std::vector<int> path_; SprMove best_;
 
     void descend(int x, int via, int depth, const typename Eng::Midpoints& mid, const typename Eng::Src& incoming) {
@@ -253,11 +259,35 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
         }
         const auto mid = engine.midpoints(active);
         std::vector<SprMove> found(prunes.size());
+        // Number of admissible targets varies widely with the local tree.
+        // Run long scans first, but leave results in original prune order.
+        const auto count_targets = [&](const auto& self, int node, int via, int depth) -> size_t {
+            if (!depth) return 0;
+            size_t targets = 0;
+            for (int e : g.adj[node]) if (e != via) {
+                const int child = g.other(e, node);
+                if (g.leaf[child] < 0) targets += 2 + self(self, child, e, depth - 1);
+            }
+            return targets;
+        };
+        std::vector<std::pair<size_t, size_t>> work;
+        work.reserve(prunes.size());
+        for (size_t i = 0; i < prunes.size(); ++i) {
+            const auto [edge, subtree] = prunes[i];
+            const size_t targets = count_targets(count_targets, g.other(edge, subtree), edge, options.spr_radius);
+            if (targets) work.emplace_back(targets, i);
+        }
+        std::stable_sort(work.begin(), work.end(), [](const auto& a, const auto& b) { return a.first > b.first; });
+        engine.locals();
         #pragma omp parallel
         {
-            SprScanner<S, SP> scanner(engine, options.spr_radius);
-            #pragma omp for schedule(dynamic, 4)
-            for (long j = 0; j < long(prunes.size()); ++j) found[j] = scanner.scan(prunes[j].first, prunes[j].second, mid);
+            rabbit_numa::Affinity pin(engine.place());
+            SprScanner<S, SP> scanner(engine, options.spr_radius, engine.local());
+            #pragma omp for schedule(dynamic, 1)
+            for (long i = 0; i < long(work.size()); ++i) {
+                const auto j = work[i].second;
+                found[j] = scanner.scan(prunes[j].first, prunes[j].second, mid);
+            }
         }
         std::vector<SprMove> kept;
         for (auto& m : found) if (m.target_edge >= 0 && m.lazy > ll - options.spr_margin) kept.push_back(m);
@@ -266,7 +296,8 @@ SearchTrace optimize_topology(Engine<S, SP>& engine, const SearchOptions& option
         std::vector<char> valid(kept.size(), 0);
         #pragma omp parallel
         {
-            SprScanner<S, SP> scanner(engine, options.spr_radius);
+            rabbit_numa::Affinity pin(engine.place());
+            SprScanner<S, SP> scanner(engine, options.spr_radius, engine.local());
             #pragma omp for schedule(dynamic, 1)
             for (long j = 0; j < long(kept.size()); ++j) { valid[j] = scanner.refine(kept[j], options.passes); kept[j].gain = kept[j].likelihood - ll; }
         }

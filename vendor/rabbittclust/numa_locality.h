@@ -20,6 +20,8 @@ size_t availableMemory();
 size_t mappingLimit();
 size_t workerNode(size_t worker, size_t team, const std::vector<Node>& nodes);
 
+std::vector<Node> workerPlaces(size_t team, const std::vector<Node>& nodes);
+
 class Affinity {
 public:
     explicit Affinity(const Node* node) noexcept;

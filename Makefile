@@ -30,7 +30,7 @@ endif
 HMMER_OBJECTS = $(BUILD)/nhmmer_search.o
 HMMER_LIBS = $(HMMER_SRC)/src/libhmmer.a $(HMMER_SRC)/easel/libeasel.a
 HMMER_OBJECTS += $(BUILD)/vendor/hmmer34/fwdback.o $(BUILD)/vendor/hmmer34/optimal_accuracy.o
-HMMER_OBJECTS += $(BUILD)/vendor/hmmer34/domain.o
+HMMER_OBJECTS += $(BUILD)/vendor/hmmer34/domain.o $(BUILD)/vendor/hmmer34/domain_samples.o
 # In the long-target rescorer, bias is computed by a final Forward score.
 # Use rolling rows for that score and omit the unused trace-ensemble null2.
 $(BUILD)/vendor/hmmer34/domain_impl.inc: $(HMMER_SRC)/src/p7_domaindef.c vendor/hmmer34/domain.awk $(BUILD)/nhmmer.config Makefile
@@ -61,19 +61,22 @@ $(BUILD)/%.o: %.cpp
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -std=c++17 -fopenmp -MMD -MP -c $< -o $@
 
 # The likelihood kernels are written for 256-bit registers.
-$(BUILD)/ml_refine.o $(BUILD)/test_ml_engine.o: CXXFLAGS += -mprefer-vector-width=256
+# Keep vector stores intact on compilers that would split each into two
+# 128-bit stores, including stores to the aligned per-site scratch.
+ML_FLAGS = -mprefer-vector-width=256 -mno-avx256-split-unaligned-store
+$(BUILD)/ml_refine.o $(BUILD)/test_ml_engine.o: CXXFLAGS += $(ML_FLAGS)
 
 # The same likelihood checks run again with the plain loops in place of the
 # register kernels; both builds must print identical values.
 $(BUILD)/test_ml_engine_plain.o: tests/test_ml_engine.cpp
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -mprefer-vector-width=256 -DRABBIT_TREE_ML_PLAIN -std=c++17 -fopenmp -MMD -MP -c $< -o $@
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) $(ML_FLAGS) -DRABBIT_TREE_ML_PLAIN -std=c++17 -fopenmp -MMD -MP -c $< -o $@
 
 $(BUILD)/test_native_tree $(BUILD)/test_marker_stage: $(BUILD)/%: $(BUILD)/%.o
 	$(CXX) $(LDFLAGS) $(CXXFLAGS) -fopenmp -pthread -o $@ $^ $(LDLIBS) -lz
-$(BUILD)/test_native_tree: $(BUILD)/$(CORE)/bindash_components.o $(BUILD)/$(CORE)/bindash_index.o $(BUILD)/$(CORE)/numa_locality.o $(BUILD)/$(SKETCH)/BinDash.o
+$(BUILD)/test_native_tree: $(BUILD)/sketch_stage.o $(BUILD)/$(CORE)/bindash_components.o $(BUILD)/$(CORE)/bindash_index.o $(BUILD)/$(CORE)/numa_locality.o $(BUILD)/$(SKETCH)/BinDash.o
 
-$(BUILD)/test_ml_engine $(BUILD)/test_ml_engine_plain: $(BUILD)/%: $(BUILD)/%.o
+$(BUILD)/test_ml_engine $(BUILD)/test_ml_engine_plain: $(BUILD)/%: $(BUILD)/%.o $(BUILD)/$(CORE)/numa_locality.o
 	$(CXX) $(LDFLAGS) $(CXXFLAGS) -fopenmp -o $@ $^ $(LDLIBS)
 
 # Sketch store, flank distances, group subtrees and placement.
@@ -103,7 +106,7 @@ $(BUILD)/test_profile_dp.o $(BUILD)/test_fwdback.o: $(BUILD)/nhmmer.config
 $(BUILD)/test_fwdback.o: vendor/hmmer34/fwdback.cpp
 	$(CXX) $(CXXFLAGS) -fno-fast-math -ffp-contract=off -std=c++17 -msse2 -Wno-write-strings -isystem $(HMMER_SRC)/src -isystem $(HMMER_SRC)/easel -MMD -MP \
 	    -Dp7_Forward=rt_Forward -Dp7_Backward=rt_Backward -Dp7_ForwardParser=rt_ForwardParser -Dp7_BackwardParser=rt_BackwardParser -c $< -o $@
-$(BUILD)/test_profile_dp: $(BUILD)/test_profile_dp.o $(BUILD)/test_fwdback.o $(BUILD)/vendor/hmmer34/optimal_accuracy.o $(HMMER_LIBS)
+$(BUILD)/test_profile_dp: $(BUILD)/test_profile_dp.o $(BUILD)/test_fwdback.o $(BUILD)/vendor/hmmer34/optimal_accuracy.o $(BUILD)/vendor/hmmer34/domain_samples.o $(HMMER_LIBS)
 	$(CXX) $(LDFLAGS) -o $@ $^ $(LDLIBS) -lm -pthread
 
 

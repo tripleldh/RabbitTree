@@ -14,6 +14,8 @@
 // keeps them across changes of the tree: after a move only the messages that
 // have a changed edge behind them are recomputed (see Engine).
 #include "ml_model.h"
+#include "numa_locality.h"
+#include <cstdlib>
 #include "placement.h"
 #include <cstdint>
 #include <cstring>
@@ -419,9 +421,11 @@ public:
     };
     struct Vec {
         std::vector<float> v; std::vector<int32_t> e;
+        // Every producer overwrites its active rows. Do not clear a dense
+        // workspace just because the preceding edge used fewer distinct sites.
         void reserve(size_t sites) {
-            if (v.size() != sites * W) v.assign(sites * W, 0);
-            if (e.size() != sites * K) e.assign(sites * K, 0);
+            if (v.size() < sites * W) v.resize(sites * W);
+            if (e.size() < sites * K) e.resize(sites * K);
         }
         Ref ref() const { return {v.data(), e.data(), nullptr}; }
         Src src() const { return {v.data(), e.data(), nullptr, nullptr}; }
@@ -430,8 +434,10 @@ public:
         JointIndex index;
         Vec middle;
     };
-    struct Local { // per-thread scratch for neighborhood fits
-        std::array<Vec, 4> T; Coefficients coef; JointRows transported;
+    struct Local { // thread-private scratch shared by successive NNI and SPR phases
+        std::vector<Vec> T = std::vector<Vec>(4);
+        Coefficients coef;
+        JointRows transported;
         std::array<Projection, 2> projected;
         std::vector<float> matrix, second, table; std::vector<double> dense;
     };
@@ -442,6 +448,12 @@ public:
     Engine(const Patterns& patterns, const Model& m, const Graph& graph)
         : g(graph), model(m), pat_(patterns), P_(patterns.size()), NC_(int(patterns.code_bits.size())) {
         if (m.S != S || patterns.S != S) throw std::invalid_argument("Model/alignment/engine state counts differ");
+        // Respect explicit placement and only partition a stable worker team.
+        if (omp_get_proc_bind() == omp_proc_bind_false && !omp_get_dynamic() &&
+            !std::getenv("OMP_PROC_BIND") && !std::getenv("OMP_PLACES") && !std::getenv("GOMP_CPU_AFFINITY")) {
+            const int team = omp_get_max_threads();
+            places_ = rabbit_numa::workerPlaces(team, rabbit_numa::discover(team));
+        }
         const size_t edges = g.edges.size(), leaves = pat_.states.size();
         pm_.resize(edges * K * S * SP); pm_length_.assign(edges, -1.);
         tip_.assign(leaves * K * NC_ * SP, 0); tip_edge_.assign(leaves, -1);
@@ -677,7 +689,8 @@ public:
         }
         if (!first && !dense) return;
         const size_t n = first ? first->size() : P_;
-        out.values.resize(n*K*S); out.scales.resize(n*K);
+        if (out.values.size() < n*K*S) out.values.resize(n*K*S);
+        if (out.scales.size() < n*K) out.scales.resize(n*K);
         #pragma omp parallel for schedule(static) if(wide() && n >= 512)
         for (long i = 0; i < long(n); ++i) {
             const size_t site = first ? (*first)[i] : size_t(i);
@@ -926,12 +939,11 @@ public:
         const size_t edges = g.edges.size();
         std::vector<double> proposed(edges);
         locals();
-        #pragma omp parallel for schedule(dynamic, 4)
-        for (long e = 0; e < long(edges); ++e) {
+        parallel_fits(long(edges), 4, [&](long e) {
             Local& local = locals_[omp_get_thread_num()];
             coefficients(pre(int(e), g.edges[e].u), pre(int(e), g.edges[e].v), local);
             proposed[e] = local.coef.fit(g.edges[e].length).first;
-        }
+        });
         const auto before = g.edges;
         for (int back = 0; back < 8; ++back) {
             const double fraction = std::ldexp(1., -back);
@@ -976,10 +988,8 @@ public:
         // With few candidates each fit is spread over the sites instead. That
         // loop is plain: libgomp starts fresh threads for any team opened
         // inside a parallel construct, even one disabled by an if clause.
-        if (spread(internal.size())) {
-            #pragma omp parallel for schedule(dynamic, 2)
-            for (long j = 0; j < long(internal.size()); ++j) screen(j);
-        } else for (long j = 0; j < long(internal.size()); ++j) screen(j);
+        if (spread(internal.size())) parallel_fits(long(internal.size()), 1, screen);
+        else for (long j = 0; j < long(internal.size()); ++j) screen(j);
         auto by_gain = [](const Move& a, const Move& b) { return a.gain != b.gain ? a.gain > b.gain : a.edge < b.edge; };
         std::sort(ranked.begin(), ranked.end(), by_gain);
         // Skip candidates whose five-branch fit already failed for the same
@@ -1002,10 +1012,8 @@ public:
             fitted[j] = fit_arrangement(neighborhood(g, c.edge), j % 2 ? c.alternative : 0, passes, locals_[omp_get_thread_num()],
                                         j % 2 ? c.lengths[4] : c.baseline_length);
         };
-        if (spread(fitted.size())) {
-            #pragma omp parallel for schedule(dynamic, 1)
-            for (long j = 0; j < long(fitted.size()); ++j) fit(j);
-        } else for (long j = 0; j < long(fitted.size()); ++j) fit(j);
+        if (spread(fitted.size())) parallel_fits(long(fitted.size()), 1, fit);
+        else for (long j = 0; j < long(fitted.size()); ++j) fit(j);
         for (size_t j = 0; j < ranked.size(); ++j) {
             const auto n = neighborhood(g, ranked[j].edge);
             Move candidate = fitted[2 * j + 1];
@@ -1036,14 +1044,32 @@ public:
         return round;
     }
 
+    const rabbit_numa::Node* place() const {
+        return int(places_.size()) == omp_get_num_threads() ? &places_[omp_get_thread_num()] : nullptr;
+    }
     // Scratch of the calling thread; size the pool before a parallel region.
     void locals() const { if (int(locals_.size()) < omp_get_max_threads()) locals_.resize(omp_get_max_threads()); }
     Local& local() const { return locals_[omp_get_thread_num()]; }
-    // True when `tasks` independent pieces of work should each take a thread;
-    // otherwise they run one after another, each spread over the sites.
-    static bool spread(size_t tasks) { return 2 * tasks >= size_t(omp_get_max_threads()); }
+    // Each fit makes many passes over the sites. Share sites only for the
+    // last few fits, to avoid a team-wide barrier at every Newton step.
+    static bool spread(size_t tasks) {
+        return tasks >= std::min<size_t>(4, omp_get_max_threads());
+    }
 
 private:
+    // Keep a worker close to its scratch across scoring rounds. Affinity
+    // is scoped to each parallel loop and never inherited by child tools.
+    std::vector<rabbit_numa::Node> places_;
+    template<class Work>
+    void parallel_fits(long count, int chunk, Work work) const {
+        #pragma omp parallel
+        {
+            rabbit_numa::Affinity pin(place());
+            #pragma omp for schedule(dynamic, chunk)
+            for (long i = 0; i < count; ++i) work(i);
+        }
+    }
+
     const Patterns& pat_;
     size_t P_;
     int NC_, slots_ = 0;
@@ -1074,7 +1100,7 @@ private:
     std::vector<double> pm_length_;       // branch length each transition matrix was built for
     std::vector<int> tip_edge_;           // edge each leaf table was built for
     std::vector<double> tip_spectral_;    // code x S
-    std::vector<double> spectral_columns_; // [b][k] = W[k][b]
+    alignas(64) std::array<double, S*S> spectral_columns_; // [b][k] = W[k][b]
     struct Memo { bool valid = false; std::array<int, 4> node{}; int alternative = 0; double screened = 0, fitted = 0; };
     std::vector<Memo> memo_;
     mutable std::vector<Local> locals_;
@@ -1172,18 +1198,17 @@ private:
             __m128 m4 = Tail::top(v2, _mm256_max_ps(v1, _mm256_max_ps(v0, _mm256_setzero_ps())));
             m4 = _mm_max_ps(_mm_movehl_ps(m4, m4), m4);
             m4 = _mm_max_ss(_mm_shuffle_ps(m4, m4, 1), m4);
-            const float m = _mm_cvtss_f32(m4);
-            int e = 0;
-            if (m > 0) {
-                uint32_t bits; std::memcpy(&bits, &m, sizeof bits);
-                e = int((bits >> 23) & 0xff) - 126;
-                if (e != 0) {
-                    const __m256 factor = _mm256_castsi256_ps(_mm256_set1_epi32(int((127 - e) << 23)));
-                    v0 = _mm256_mul_ps(v0, factor); v1 = _mm256_mul_ps(v1, factor); v2 = Tail::scale(v2, factor);
-                }
-            }
+            // Keep the scale in SIMD registers. Subtract the exponent
+            // bias before broadcasting; a zero row uses unit scale.
+            const __m128i bits = _mm_castps_si128(m4);
+            const __m128i biased = _mm_and_si128(bits, _mm_set1_epi32(0x7f800000));
+            const auto positive = _mm_castps_si128(_mm_cmpgt_ss(m4, _mm_setzero_ps()));
+            const auto exponent = _mm_and_si128(positive, _mm_sub_epi32(biased, _mm_set1_epi32(126 << 23)));
+            const auto inverse = _mm_sub_epi32(_mm_set1_epi32(127 << 23), exponent);
+            const auto factor = _mm256_broadcastss_ps(_mm_castsi128_ps(inverse));
+            v0 = _mm256_mul_ps(v0, factor); v1 = _mm256_mul_ps(v1, factor); v2 = Tail::scale(v2, factor);
             _mm256_storeu_ps(o, v0); _mm256_storeu_ps(o + 8, v1); Tail::store(o + 16, v2);
-            return e;
+            return _mm_cvtsi128_si32(_mm_srai_epi32(exponent, 23));
         }
 #endif
         for (int q = 0; q < SP; ++q) o[q] = a[q] * b[q];
@@ -1296,7 +1321,8 @@ private:
         }
     }
     void build_table(const float* matrix, std::vector<float>& table) const {
-        table.resize(size_t(K) * NC_ * SP); fill_table(matrix, table.data());
+        if (table.size() < size_t(K) * NC_ * SP) table.resize(size_t(K) * NC_ * SP);
+        fill_table(matrix, table.data());
     }
     void shape(Coefficients& out) const {
         const int width = K * S;
@@ -1419,7 +1445,7 @@ private:
             }
         }
         if (model_dirty_) {
-            spectral_columns_.resize(size_t(S) * S); tip_spectral_.assign(size_t(NC_) * S, 0);
+            tip_spectral_.assign(size_t(NC_) * S, 0);
             for (int b = 0; b < S; ++b) for (int k = 0; k < S; ++k) spectral_columns_[size_t(b) * S + k] = model.W[size_t(k) * S + b];
             for (int code = 0; code < NC_; ++code) for (int b = 0; b < S; ++b) if (pat_.code_bits[code] >> b & 1)
                 for (int k = 0; k < S; ++k) tip_spectral_[size_t(code) * S + k] += model.W[size_t(k) * S + b];
@@ -1521,6 +1547,7 @@ private:
         const long blocks = long((P_ + block - 1) / block);
         #pragma omp parallel for schedule(static)
         for (long blk = 0; blk < blocks; ++blk) {
+            rabbit_numa::Affinity pin(place());
             const size_t s0 = size_t(blk) * block, s1 = std::min(P_, s0 + block);
             for (const Job& job : jobs) {
                 size_t s = s0;
